@@ -166,6 +166,13 @@
     'Flow gate crossing — transfer paused.',
     'No liquid or stock was moved; try when the path clears.'
   ];
+  const PHASE_17_MESSAGES = [
+    'Phase 17: Score clean, correct play.',
+    'Correct mixture delivered: +100 points.',
+    'Target sealed: +250 points.',
+    'Each remaining primary unit: +10 points.',
+    'Clean-run bonus: +100 points.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -1024,6 +1031,7 @@
     statTotal: document.getElementById('stat-total'),
     statMoves: document.getElementById('stat-moves'),
     statPar: document.getElementById('stat-par'),
+    statScore: document.getElementById('stat-score'),
     progressTrack: document.getElementById('progress-track'),
     progressSegments: document.getElementById('progress-segments'),
     flaskBadge: document.getElementById('flask-badge'),
@@ -1106,6 +1114,7 @@
     winKicker: document.getElementById('win-kicker'),
     winTitle: document.getElementById('win-title'),
     winMoves: document.getElementById('win-moves'),
+    winScore: document.getElementById('win-score'),
     winPar: document.getElementById('win-par'),
     winTime: document.getElementById('win-time'),
     winNote: document.getElementById('win-note'),
@@ -1177,6 +1186,8 @@
       resultKey: null
     },
     moves: 0,
+    correctMixtures: 0,
+    contaminationFree: true,
     extraFlasksLeft: 1,
     usedExtraFlask: false,
     hintPair: null,
@@ -1427,6 +1438,8 @@
     state.pendingMixContaminated = false;
     state.mixerPicks = [];
     state.moves = 0;
+    state.correctMixtures = 0;
+    state.contaminationFree = true;
     if (state.tutorialStep === 'signals') createDistilBatch(0);
     else if (state.tutorialStep === 'advanced-signals') {
       createDistilBatch(level.distilBatchIndex);
@@ -1898,7 +1911,24 @@
     return slot;
   }
 
+  function calculateScore() {
+    let completedTargets = 0;
+    for (const [colourKey, required] of getTargetRequirements()) {
+      if (getSealedTargetUnits(colourKey) >= required) completedTargets++;
+    }
+    const remainingResources = Object.values(state.primaryStock)
+      .reduce((total, units) => total + Math.max(0, units), 0);
+    const cleanRunBonus = state.contaminationFree ? 100 : 0;
+    return state.correctMixtures * 100 +
+      completedTargets * 250 +
+      remainingResources * 10 +
+      cleanRunBonus;
+  }
+
   function updateHUD() {
+    if (state.pendingMixContaminated || state.vessels.some(hasContaminatedLiquid)) {
+      state.contaminationFree = false;
+    }
     if (state.mode === 'campaign') {
       els.levelModeLabel.textContent = 'Level';
       els.levelDisplay.textContent = String(state.levelIndex + 1);
@@ -1914,6 +1944,7 @@
     els.statTotal.textContent = String(state.totalColours);
     els.statMoves.textContent = String(state.moves);
     els.statPar.textContent = String(state.par);
+    els.statScore.textContent = calculateScore().toLocaleString();
 
     const pct = state.totalColours ? Math.round((distilledCount / state.totalColours) * 100) : 0;
     els.progressTrack.setAttribute('aria-valuenow', String(pct));
@@ -2371,6 +2402,7 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
+      correctMixtures: state.correctMixtures,
       pendingMixColor: state.pendingMixColor,
       pendingMixContaminated: state.pendingMixContaminated
     });
@@ -2417,6 +2449,9 @@
     const shouldContaminate = state.pendingMixContaminated ||
       hasContaminatedLiquid(to) ||
       !isAvailableTargetColour(resultingColourKey);
+    const correctTargetMix = !shouldContaminate &&
+      to.cap === 4 &&
+      isAvailableTargetColour(resultingColourKey);
 
     if (!shouldBlendInPlace && to.layers.length >= to.cap) {
       sound.invalid();
@@ -2438,6 +2473,7 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
+      correctMixtures: state.correctMixtures,
       pendingMixColor: state.pendingMixColor,
       pendingMixContaminated: state.pendingMixContaminated
     });
@@ -2482,6 +2518,8 @@
       if (center) setTimeout(() => fx.burstDistil(center, COLOURS[to.layers[0].color]), 140);
       setTimeout(() => sound.distil(), 120);
     }
+
+    if (correctTargetMix) state.correctMixtures++;
 
     if (isTargetStateSolved()) {
       state.solved = true;
@@ -2606,6 +2644,7 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
+      correctMixtures: state.correctMixtures,
       pendingMixColor: state.pendingMixColor,
       pendingMixContaminated: state.pendingMixContaminated
     });
@@ -3005,6 +3044,7 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
+      correctMixtures: state.correctMixtures,
       pendingMixColor: state.pendingMixColor,
       pendingMixContaminated: state.pendingMixContaminated
     });
@@ -3075,6 +3115,7 @@
     state.moves = prev.moves;
     if (prev.primaryStock) state.primaryStock = { ...prev.primaryStock };
     if (typeof prev.totalColours === 'number') state.totalColours = prev.totalColours;
+    if (typeof prev.correctMixtures === 'number') state.correctMixtures = prev.correctMixtures;
     state.pendingMixColor = prev.pendingMixColor || null;
     state.pendingMixContaminated = !!prev.pendingMixContaminated;
     if (!state.pendingMixContaminated && !state.vessels.some(hasContaminatedLiquid) &&
@@ -3098,6 +3139,7 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
+      correctMixtures: state.correctMixtures,
       pendingMixColor: state.pendingMixColor,
       pendingMixContaminated: state.pendingMixContaminated
     });
@@ -3207,6 +3249,7 @@
       ? `Level ${state.levelIndex + 1} · ${state.levelName}`
       : `Endless Lab · ${state.levelName}`;
     els.winTitle.textContent = earned === 3 ? 'Pure Harmony!' : earned === 2 ? 'Cleanly Distilled!' : 'Reservoirs Sealed!';
+    els.winScore.textContent = calculateScore().toLocaleString();
     els.winMoves.textContent = String(state.moves);
     els.winPar.textContent = String(state.par);
     els.winTime.textContent = formatTime(elapsed);

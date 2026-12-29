@@ -439,7 +439,38 @@ html[data-theme="dark"] .icon-sun { display: none; }
   font-family: var(--font-mono);
 }
 
+.stat-score .stat-value {
+  color: var(--accent-strong);
+}
+
+.win-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.win-score strong {
+  color: var(--accent-strong);
+  font-size: 1.15rem;
+  letter-spacing: normal;
+}
+
 html[data-theme="dark"] .stat-value strong {
+  color: var(--accent);
+}
+
+html[data-theme="dark"] .stat-score .stat-value,
+html[data-theme="dark"] .win-score strong {
   color: var(--accent);
 }
 
