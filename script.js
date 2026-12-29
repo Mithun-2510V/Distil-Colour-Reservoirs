@@ -187,6 +187,13 @@
     'Restart the level and try a new route.',
     'Return to the main menu anytime.'
   ];
+  const PHASE_20_MESSAGES = [
+    'Phase 20: Flow, mix, and listen.',
+    'Smooth pours bring every colour together.',
+    'Clean mixtures play a bright chime.',
+    'Contamination sounds a warning.',
+    'Mute or unmute music and effects anytime.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -649,7 +656,10 @@
   class SoundEngine {
     constructor() {
       this.ctx = null;
+      this.masterGain = null;
       this.enabled = true;
+      this.musicTimer = null;
+      this.musicStep = 0;
     }
 
     ensure() {
@@ -658,6 +668,9 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 1;
+        this.masterGain.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -678,9 +691,45 @@
       g.gain.linearRampToValueAtTime(gain, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain || ctx.destination);
       osc.start(now);
       osc.stop(now + dur + 0.02);
+    }
+
+    setEnabled(enabled) {
+      this.enabled = !!enabled;
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.018);
+      }
+      if (this.enabled) this.startMusic();
+      else this.stopMusic();
+    }
+
+    startMusic() {
+      if (!this.enabled || this.musicTimer !== null || !this.ensure()) return;
+      const notes = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23];
+      const bassNotes = [130.81, 146.83];
+      const playNextNote = () => {
+        if (!this.enabled) return;
+        const step = this.musicStep;
+        this.tone(notes[step], 0.82, { gain: 0.014 });
+        if (step === 0 || step === 4) {
+          this.tone(bassNotes[step === 0 ? 0 : 1], 1.15, { gain: 0.007 });
+        }
+        this.musicStep = (step + 1) % notes.length;
+      };
+      playNextNote();
+      this.musicTimer = setInterval(playNextNote, 900);
+    }
+
+    stopMusic() {
+      if (this.musicTimer !== null) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+      this.musicStep = 0;
     }
 
     select() {
@@ -710,6 +759,17 @@
 
     reveal() {
       this.tone(660, 0.14, { type: 'triangle', gain: 0.065, slideTo: 990 });
+    }
+
+    mix() {
+      this.tone(392, 0.2, { type: 'sine', gain: 0.05, slideTo: 523.25 });
+      this.tone(523.25, 0.25, { type: 'sine', gain: 0.045, delay: 0.07, slideTo: 659.25 });
+      this.tone(659.25, 0.3, { type: 'triangle', gain: 0.035, delay: 0.14 });
+    }
+
+    contaminate() {
+      this.tone(230, 0.22, { type: 'sawtooth', gain: 0.055, slideTo: 118 });
+      this.tone(154, 0.28, { type: 'triangle', gain: 0.045, delay: 0.09, slideTo: 92 });
     }
 
     distil() {
@@ -787,7 +847,7 @@
         color: colourObj.mid,
         highlight: colourObj.top,
         start: performance.now(),
-        duration: 240 + units * 45,
+        duration: 340 + units * 60,
         thickness: Math.min(11, 6 + units * 1.1)
       });
       // Spawn splash droplets around destination
@@ -807,6 +867,30 @@
           life: 0,
           maxLife: 420 + Math.random() * 240,
           gravity: 340
+        });
+      }
+      this.ensureLoop();
+    }
+
+    burstMix(pt, colourObj) {
+      if (!pt) return;
+      const count = this.reduced ? 6 : 16;
+      const palette = [colourObj.top, colourObj.mid, colourObj.accent];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
+        const speed = 28 + Math.random() * 62;
+        this.particles.push({
+          kind: 'drop',
+          x: pt.x,
+          y: pt.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: 1.6 + Math.random() * 2,
+          color: palette[i % palette.length],
+          alpha: 0.82,
+          life: 0,
+          maxLife: 340 + Math.random() * 210,
+          gravity: 28
         });
       }
       this.ensureLoop();
@@ -1258,6 +1342,12 @@
   function syncUtilityButtons() {
     if (els.btnSound) els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
     if (els.menuBtnSound) els.menuBtnSound.setAttribute('aria-pressed', String(sound.enabled));
+    const soundLabel = sound.enabled ? 'Mute sound and music' : 'Unmute sound and music';
+    [els.btnSound, els.menuBtnSound].forEach((button) => {
+      if (!button) return;
+      button.setAttribute('aria-label', soundLabel);
+      button.title = soundLabel;
+    });
     if (els.btnPatterns) els.btnPatterns.setAttribute('aria-pressed', String(!!state.progress.patterns));
     if (els.menuBtnPatterns) els.menuBtnPatterns.setAttribute('aria-pressed', String(!!state.progress.patterns));
   }
@@ -1299,6 +1389,7 @@
   function startGameFromMenu() {
     state.menuOpen = false;
     startGameTimer();
+    sound.startMusic();
     els.modalExit.hidden = true;
     els.modalHelp.hidden = true;
     els.mainMenu.classList.add('is-hidden');
@@ -2517,7 +2608,8 @@
     state.pendingMixContaminated = !!validation.contaminated;
     state.mixerPicks = [];
     els.modalMixer.hidden = true;
-    sound.reveal();
+    if (validation.contaminated) sound.contaminate();
+    else sound.mix();
     updateHUD();
     showToast(validation.contaminated
       ? `${PHASE_12_MESSAGES[1]} ${PHASE_12_MESSAGES[4]}`
@@ -2536,6 +2628,7 @@
       return;
     }
     const topLayer = to.layers.length > 0 ? to.layers[to.layers.length - 1] : null;
+    const pendingWasContaminated = state.pendingMixContaminated;
     const canMixIntoTop = topLayer && !topLayer.hidden && topLayer.color !== colourKey;
     const mixedKey = canMixIntoTop ? mixColourKeys(topLayer.color, colourKey) : null;
     const shouldBlendInPlace = !!(mixedKey && mixedKey !== topLayer.color);
@@ -2584,10 +2677,10 @@
       state.lastPouredMeta = { to: toIdx, count: 1 };
       renderBoard();
       const mixedObj = COLOURS[mixedKey];
+      if (!shouldContaminate) animateVesselMix(toIdx, mixedObj);
       if (fromPt && toPt) fx.addStream(fromPt, toPt, colourObj, 1);
       const center = getVesselAnchor(toIdx, 'center');
-      if (center) setTimeout(() => fx.burstDistil(center, mixedObj), 110);
-      sound.reveal();
+      if (!shouldContaminate && center) setTimeout(() => fx.burstMix(center, mixedObj), 80);
       showToast(shouldContaminate
         ? PHASE_12_MESSAGES[1]
         : `Mixed ${oldName} + ${getMixDisplayName(colourKey)} → ${getMixDisplayName(mixedKey)}!`);
@@ -2601,10 +2694,17 @@
       state.lastPouredMeta = { to: toIdx, count: 1 };
       renderBoard();
       if (fromPt && toPt) fx.addStream(fromPt, toPt, colourObj, 1);
-      sound.pour(1);
       showToast(shouldContaminate
         ? PHASE_12_MESSAGES[1]
         : `Added ${getMixDisplayName(colourKey)}!`);
+    }
+
+    if (shouldContaminate) {
+      if (!pendingWasContaminated) sound.contaminate();
+    } else if (shouldBlendInPlace) {
+      sound.mix();
+    } else {
+      sound.pour(1);
     }
 
     if (isVesselDistilled(to)) {
@@ -2789,11 +2889,15 @@
 
     if (shouldMix) {
       const center = getVesselAnchor(toIdx, 'center');
-      if (center) setTimeout(() => fx.burstDistil(center, burstColour), 100);
-      sound.reveal();
-    } else {
-      sound.pour(1);
+      if (!shouldContaminate) {
+        animateVesselMix(toIdx, burstColour);
+        if (center) setTimeout(() => fx.burstMix(center, burstColour), 80);
+      }
     }
+
+    if (shouldContaminate) sound.contaminate();
+    else if (shouldMix) sound.mix();
+    else sound.pour(1);
 
     if (justDistilled) {
       const center = getVesselAnchor(toIdx, 'center');
@@ -2827,6 +2931,18 @@
     void slot.offsetWidth;
     slot.classList.add('invalid-shake');
     setTimeout(() => slot.classList.remove('invalid-shake'), 380);
+  }
+
+  function animateVesselMix(idx, colourObj) {
+    const slot = els.board.querySelector(`.vessel-slot[data-index="${idx}"]`);
+    if (!slot) return;
+    slot.style.setProperty('--mix-glow', colourObj.glow);
+    slot.classList.remove('is-mixing');
+    void slot.offsetWidth;
+    slot.classList.add('is-mixing');
+    setTimeout(() => {
+      if (slot.isConnected) slot.classList.remove('is-mixing');
+    }, 680);
   }
 
   function wireDragAndDropEvents() {
@@ -3827,7 +3943,7 @@
       saveProgress();
     };
     const toggleSound = () => {
-      sound.enabled = !sound.enabled;
+      sound.setEnabled(!sound.enabled);
       state.progress.sound = sound.enabled;
       syncUtilityButtons();
       saveProgress();

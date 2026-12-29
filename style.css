@@ -375,6 +375,11 @@ html[data-theme="dark"] .level-pill-kicker {
   transform: scale(0.93);
 }
 
+:where(.btn-primary, .btn-secondary, .icon-btn, .dock-btn, .primary-tank, .menu-btn, .menu-btn-play, .recipe-chip, .choice-pill):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .icon-btn[aria-pressed="true"]#btn-patterns {
   color: var(--accent-strong);
   border-color: rgba(14, 165, 233, 0.42);
@@ -1253,6 +1258,15 @@ html[data-theme="dark"] .win-score strong {
 .liquid-layer.just-poured {
   animation: layerSettle 0.36s cubic-bezier(0.22, 1.35, 0.36, 1);
   transform-origin: center bottom;
+}
+
+.vessel-slot.is-mixing .liquid-stack {
+  animation: colourMixPulse 0.68s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes colourMixPulse {
+  0%, 100% { filter: saturate(1) drop-shadow(0 0 0 var(--mix-glow, transparent)); transform: scale(1); }
+  42% { filter: saturate(1.55) drop-shadow(0 0 12px var(--mix-glow, transparent)); transform: scale(1.035); }
 }
 
 @keyframes layerSettle {
@@ -2139,6 +2153,7 @@ html[data-theme="dark"] .win-kicker {
   .blob,
   .liquid-bubble,
   .vessel-slot.distilled .liquid-stack::after,
+  .vessel-slot.is-mixing .liquid-stack,
   .vessel-slot.hint-from .vessel,
   .vessel-slot.hint-to .vessel,
   .moving-blocker-beam {
