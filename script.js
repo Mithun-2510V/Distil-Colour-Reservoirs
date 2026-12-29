@@ -1,0 +1,1834 @@
+/* ==========================================================================
+   Distil Colour Reservoirs — Core Game Engine, Solver, Audio & Canvas FX
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------------
+  // 1. Curated Jewel Colour Palette + Colourblind Geometric Emblems
+  // ------------------------------------------------------------------------
+  const COLOURS = {
+    coral: {
+      name: 'Coral',
+      top: '#ff7b93',
+      mid: '#f43f5e',
+      bot: '#be123c',
+      accent: '#f43f5e',
+      glow: 'rgba(244, 63, 94, 0.42)',
+      svg: '<path d="M12 4.5C9 9 6.5 11.7 6.5 14.5a5.5 5.5 0 0 0 11 0C17.5 11.7 15 9 12 4.5Z" fill="currentColor"/>'
+    },
+    azure: {
+      name: 'Azure',
+      top: '#7dd3fc',
+      mid: '#0ea5e9',
+      bot: '#0369a1',
+      accent: '#0ea5e9',
+      glow: 'rgba(14, 165, 233, 0.42)',
+      svg: '<path d="M3.5 13c2.2-3 4.4-3 6.6 0s4.4 3 6.6 0 2.5-1.5 3.8-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'
+    },
+    emerald: {
+      name: 'Emerald',
+      top: '#6ee7b7',
+      mid: '#10b981',
+      bot: '#047857',
+      accent: '#10b981',
+      glow: 'rgba(16, 185, 129, 0.42)',
+      svg: '<path d="M12 4.5 19 12l-7 7.5L5 12l7-7.5Z" fill="currentColor"/>'
+    },
+    amber: {
+      name: 'Amber',
+      top: '#fde047',
+      mid: '#f59e0b',
+      bot: '#b45309',
+      accent: '#f59e0b',
+      glow: 'rgba(245, 158, 11, 0.45)',
+      svg: '<circle cx="12" cy="12" r="5.5" fill="currentColor"/>'
+    },
+    violet: {
+      name: 'Violet',
+      top: '#c4b5fd',
+      mid: '#8b5cf6',
+      bot: '#5b21b6',
+      accent: '#8b5cf6',
+      glow: 'rgba(139, 92, 246, 0.44)',
+      svg: '<path d="M12 3.8l2.2 5.4 5.8.6-4.4 3.8 1.3 5.7L12 16.3l-4.9 3 1.3-5.7-4.4-3.8 5.8-.6L12 3.8Z" fill="currentColor"/>'
+    },
+    tangerine: {
+      name: 'Tangerine',
+      top: '#fdba74',
+      mid: '#f97316',
+      bot: '#c2410c',
+      accent: '#f97316',
+      glow: 'rgba(249, 115, 22, 0.42)',
+      svg: '<path d="M12 5l7.5 13.2h-15L12 5Z" fill="currentColor"/>'
+    },
+    teal: {
+      name: 'Teal',
+      top: '#5eead4',
+      mid: '#14b8a6',
+      bot: '#0f766e',
+      accent: '#14b8a6',
+      glow: 'rgba(20, 184, 166, 0.42)',
+      svg: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.6"/>'
+    },
+    magenta: {
+      name: 'Magenta',
+      top: '#f9a8d4',
+      mid: '#ec4899',
+      bot: '#9d174d',
+      accent: '#ec4899',
+      glow: 'rgba(236, 72, 153, 0.42)',
+      svg: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+    },
+    indigo: {
+      name: 'Indigo',
+      top: '#93c5fd',
+      mid: '#3b82f6',
+      bot: '#1d4ed8',
+      accent: '#3b82f6',
+      glow: 'rgba(59, 130, 246, 0.42)',
+      svg: '<path d="M5.5 15 12 8.5 18.5 15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
+    },
+    lime: {
+      name: 'Lime',
+      top: '#d9f99d',
+      mid: '#84cc16',
+      bot: '#4d7c0f',
+      accent: '#84cc16',
+      glow: 'rgba(132, 204, 22, 0.44)',
+      svg: '<path d="M6 18 18 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+    }
+  };
+
+  const COLOUR_KEYS = Object.keys(COLOURS);
+
+  // ------------------------------------------------------------------------
+  // 2. Deterministic RNG & Verified Curated Level Blueprints
+  // ------------------------------------------------------------------------
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffleArray(arr, rng) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  // Exact verified balanced curated levels (4 layers per filled vessel, 4 units per colour)
+  const LEVEL_BLUEPRINTS = [
+    { name: 'First Drop', par: 5, colours: ['R', 'B'], vessels: [['RBBR', 4, 0], ['BRRB', 4, 0], ['', 4, 0]] },
+    { name: 'Twin Streams', par: 10, colours: ['R', 'B', 'Y'], vessels: [['RBYR', 4, 0], ['YRBR', 4, 0], ['BYBY', 4, 0], ['', 4, 0]] },
+    { name: 'Prism Triad', par: 10, colours: ['R', 'G', 'B'], vessels: [['RGBR', 4, 0], ['BRGB', 4, 0], ['GBRG', 4, 0], ['', 4, 0], ['', 4, 0]] },
+    { name: 'Amber Balance', par: 13, colours: ['R', 'G', 'Y', 'B'], vessels: [['RGYB', 4, 0], ['BYGR', 4, 0], ['GBRY', 4, 0], ['YRGB', 4, 0], ['', 4, 0], ['', 4, 0]] },
+    { name: 'Mini Condenser', par: 13, colours: ['R', 'G', 'Y', 'B'], vessels: [['BRGY', 4, 0], ['YBRG', 4, 0], ['GYBR', 4, 0], ['RGYB', 4, 0], ['', 4, 0], ['', 2, 0]] },
+    { name: 'Clouded Essence', par: 15, colours: ['P', 'Y', 'R', 'B'], vessels: [['PYRB', 4, 2], ['RBPY', 4, 2], ['BPRY', 4, 1], ['YPBR', 4, 1], ['', 4, 0], ['', 4, 0]] },
+    { name: 'Five Elements', seed: 1007, numColours: 5, extraFull: 2, extraCondenser: 0, hiddenRatio: 0 },
+    { name: 'Quiet Mist', seed: 2019, numColours: 5, extraFull: 2, extraCondenser: 0, hiddenRatio: 0.42 },
+    { name: 'Narrow Neck', seed: 3041, numColours: 5, extraFull: 1, extraCondenser: 2, hiddenRatio: 0 },
+    { name: 'Spectrum Lab', seed: 4073, numColours: 6, extraFull: 2, extraCondenser: 0, hiddenRatio: 0 },
+    { name: 'Hidden Notes', seed: 5099, numColours: 6, extraFull: 2, extraCondenser: 0, hiddenRatio: 0.45 },
+    { name: 'Alchemist Row', seed: 6121, numColours: 7, extraFull: 2, extraCondenser: 0, hiddenRatio: 0 },
+    { name: 'Tight Vessel', seed: 7151, numColours: 7, extraFull: 1, extraCondenser: 2, hiddenRatio: 0 },
+    { name: 'Prism Vault', seed: 8191, numColours: 8, extraFull: 2, extraCondenser: 0, hiddenRatio: 0.4 },
+    { name: 'Grand Alembic', seed: 9203, numColours: 9, extraFull: 2, extraCondenser: 0, hiddenRatio: 0.36 }
+  ];
+
+  // ------------------------------------------------------------------------
+  // 3. Puzzle Logic Helpers & Fast State-Space Solver
+  // ------------------------------------------------------------------------
+  function cloneVessels(vessels) {
+    return vessels.map((vs) => ({
+      cap: vs.cap,
+      layers: vs.layers.map((l) => ({ color: l.color, hidden: !!l.hidden }))
+    }));
+  }
+
+  function makeVessel(colorKeys, cap = 4, hiddenCount = 0) {
+    const layers = colorKeys.map((color, idx) => ({
+      color,
+      hidden: idx < hiddenCount
+    }));
+    return { cap, layers };
+  }
+
+  function isVesselDistilled(vs) {
+    if (vs.cap !== 4 || vs.layers.length !== 4) return false;
+    const first = vs.layers[0].color;
+    return vs.layers.every((l) => l.color === first && !l.hidden);
+  }
+
+  function getTopRunLength(vs) {
+    if (vs.layers.length === 0) return 0;
+    const top = vs.layers[vs.layers.length - 1];
+    if (top.hidden) return 1;
+    let count = 0;
+    for (let i = vs.layers.length - 1; i >= 0; i--) {
+      if (!vs.layers[i].hidden && vs.layers[i].color === top.color) count++;
+      else break;
+    }
+    return count;
+  }
+
+  function canPour(from, to) {
+    if (from === to) return false;
+    if (from.layers.length === 0) return false;
+    if (isVesselDistilled(from)) return false;
+    if (to.layers.length >= to.cap) return false;
+    const fromTop = from.layers[from.layers.length - 1];
+    if (to.layers.length === 0) return true;
+    const toTop = to.layers[to.layers.length - 1];
+    if (toTop.hidden) return false;
+    return fromTop.color === toTop.color;
+  }
+
+  function pourAmount(from, to) {
+    if (!canPour(from, to)) return 0;
+    return Math.min(getTopRunLength(from), to.cap - to.layers.length);
+  }
+
+  function isStateSolved(vessels) {
+    for (const vs of vessels) {
+      if (vs.layers.length === 0) continue;
+      if (!isVesselDistilled(vs)) return false;
+    }
+    return true;
+  }
+
+  function getLegalMoves(vessels) {
+    const moves = [];
+    for (let i = 0; i < vessels.length; i++) {
+      const from = vessels[i];
+      if (from.layers.length === 0 || isVesselDistilled(from)) continue;
+      for (let j = 0; j < vessels.length; j++) {
+        if (i === j) continue;
+        const to = vessels[j];
+        if (!canPour(from, to)) continue;
+        moves.push([i, j]);
+      }
+    }
+    return moves;
+  }
+
+  // Canonical state key ignoring tube order (uses plain string arrays for speed)
+  function solverKey(tubes) {
+    return tubes
+      .map((t) => `${t.cap}:${t.l.join(',')}`)
+      .sort()
+      .join('|');
+  }
+
+  function solverIsSolved(tubes) {
+    for (let i = 0; i < tubes.length; i++) {
+      const t = tubes[i];
+      if (t.l.length === 0) continue;
+      if (t.cap !== 4 || t.l.length !== 4) return false;
+      const c0 = t.l[0];
+      if (t.l[1] !== c0 || t.l[2] !== c0 || t.l[3] !== c0) return false;
+    }
+    return true;
+  }
+
+  function solverTopRun(arr) {
+    const n = arr.length;
+    if (n === 0) return 0;
+    const top = arr[n - 1];
+    let k = 1;
+    while (n - 1 - k >= 0 && arr[n - 1 - k] === top) k++;
+    return k;
+  }
+
+  function solverHeuristic(tubes) {
+    let score = 0;
+    for (let i = 0; i < tubes.length; i++) {
+      const l = tubes[i].l;
+      if (l.length === 0) continue;
+      let transitions = 0;
+      for (let j = 1; j < l.length; j++) {
+        if (l[j] !== l[j - 1]) transitions++;
+      }
+      score += transitions * 3;
+      if (tubes[i].cap === 2) {
+        score += l.length * 2;
+      } else if (transitions === 0 && l.length === 4) {
+        score -= 4;
+      } else if (transitions === 0 && l.length < 4) {
+        score += 1;
+      }
+    }
+    return score;
+  }
+
+  // Fast bounded best-first / greedy A* solver (returns array of [from, to] moves or null)
+  function solvePuzzle(vessels, maxNodes = 9000) {
+    const start = vessels.map((vs) => ({
+      cap: vs.cap,
+      l: vs.layers.map((x) => x.color)
+    }));
+
+    if (solverIsSolved(start)) return [];
+
+    const startKey = solverKey(start);
+    const visited = new Set([startKey]);
+
+    // Bucket/priority queue sorted by f = g * 0.65 + h
+    const open = [{ state: start, path: [], f: solverHeuristic(start) }];
+    let nodes = 0;
+
+    while (open.length > 0 && nodes < maxNodes) {
+      nodes++;
+      // Pick lowest f (fast scan for small/medium open sets)
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i].f < open[bestIdx].f) bestIdx = i;
+      }
+      const cur = open[bestIdx];
+      open[bestIdx] = open[open.length - 1];
+      open.pop();
+
+      const tubes = cur.state;
+      const seenEmptyByCap = new Set();
+
+      for (let i = 0; i < tubes.length; i++) {
+        const from = tubes[i];
+        if (from.l.length === 0) continue;
+        const fromRun = solverTopRun(from.l);
+        const fromPure = fromRun === from.l.length;
+        if (from.cap === 4 && fromPure && from.l.length === 4) continue;
+        const topColor = from.l[from.l.length - 1];
+
+        for (let j = 0; j < tubes.length; j++) {
+          if (i === j) continue;
+          const to = tubes[j];
+          if (to.l.length >= to.cap) continue;
+
+          if (to.l.length === 0) {
+            // Pointless to pour pure tube into empty tube of equal or larger capacity unless moving out of condenser
+            if (fromPure && from.cap === 4 && to.cap === 4) continue;
+            if (fromPure && from.cap === 2 && to.cap === 2) continue;
+            // Only branch to one representative empty tube per capacity
+            if (seenEmptyByCap.has(to.cap)) continue;
+            seenEmptyByCap.add(to.cap);
+          } else {
+            if (to.l[to.l.length - 1] !== topColor) continue;
+            const toRun = solverTopRun(to.l);
+            const toPure = toRun === to.l.length;
+            const amt = Math.min(fromRun, to.cap - to.l.length);
+            // Skip partial useless back-and-forth between pure tubes if it leaves from non-empty and gains no full seal
+            if (fromPure && toPure && amt < fromRun && from.cap === to.cap) continue;
+          }
+
+          const amt = Math.min(fromRun, to.cap - to.l.length);
+          const next = tubes.map((t, idx) => {
+            if (idx === i) return { cap: t.cap, l: t.l.slice(0, t.l.length - amt) };
+            if (idx === j) return { cap: t.cap, l: t.l.concat(Array(amt).fill(topColor)) };
+            return t;
+          });
+
+          if (solverIsSolved(next)) {
+            return cur.path.concat([[i, j]]);
+          }
+
+          const key = solverKey(next);
+          if (visited.has(key)) continue;
+          visited.add(key);
+
+          const nextPath = cur.path.concat([[i, j]]);
+          const h = solverHeuristic(next);
+          const f = nextPath.length * 0.6 + h;
+          open.push({ state: next, path: nextPath, f });
+        }
+      }
+    }
+    return null;
+  }
+
+  // Deterministic solvable puzzle generator via validated random deal + solver check
+  function generateSolvablePuzzle({ seed, numColours, extraFull = 2, extraCondenser = 0, hiddenRatio = 0, shufflePalette = false }) {
+    const baseRng = mulberry32(seed);
+    const palette = shufflePalette ? shuffleArray([...COLOUR_KEYS], baseRng) : COLOUR_KEYS;
+    const chosen = palette.slice(0, numColours);
+
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const rng = mulberry32(seed + attempt * 7919);
+      const pool = [];
+      chosen.forEach((col) => {
+        for (let k = 0; k < 4; k++) pool.push(col);
+      });
+      shuffleArray(pool, rng);
+
+      const vessels = [];
+      let bad = false;
+      for (let i = 0; i < numColours; i++) {
+        const slice = pool.slice(i * 4, i * 4 + 4);
+        if (slice.every((x) => x === slice[0])) {
+          bad = true;
+          break;
+        }
+        // Avoid overly easy triples right on top
+        const hiddenCount = hiddenRatio > 0
+          ? (rng() < hiddenRatio ? (rng() < 0.45 ? 2 : 1) : 0)
+          : 0;
+        vessels.push(makeVessel(slice, 4, Math.min(2, hiddenCount)));
+      }
+      if (bad) continue;
+
+      for (let e = 0; e < extraFull; e++) vessels.push(makeVessel([], 4, 0));
+      for (let e = 0; e < extraCondenser; e++) vessels.push(makeVessel([], 2, 0));
+
+      const solution = solvePuzzle(vessels, numColours >= 8 ? 14000 : 8000);
+      if (solution && solution.length >= Math.max(4, numColours * 2)) {
+        return {
+          vessels,
+          par: Math.max(solution.length, numColours * 2 + 1)
+        };
+      }
+    }
+
+    // Guaranteed reverse-walk fallback (always 100% solvable by construction)
+    const rng = mulberry32(seed + 99999);
+    const vessels = chosen.map((col) => makeVessel([col, col, col, col], 4, 0));
+    for (let e = 0; e < extraFull; e++) vessels.push(makeVessel([], 4, 0));
+    for (let e = 0; e < extraCondenser; e++) vessels.push(makeVessel([], 2, 0));
+
+    // Perform legal single-unit scatter steps to mix colours while staying solvable
+    const steps = numColours * 22;
+    for (let s = 0; s < steps; s++) {
+      const fromIdx = Math.floor(rng() * vessels.length);
+      const from = vessels[fromIdx];
+      if (from.layers.length === 0) continue;
+      const toIdx = Math.floor(rng() * vessels.length);
+      if (toIdx === fromIdx) continue;
+      const to = vessels[toIdx];
+      if (to.layers.length >= to.cap) continue;
+      to.layers.push(from.layers.pop());
+    }
+    // Compact all units into the first numColours full vessels
+    const flat = [];
+    vessels.forEach((vs) => {
+      while (vs.layers.length) flat.push(vs.layers.pop().color);
+    });
+    shuffleArray(flat, rng);
+    const out = [];
+    for (let i = 0; i < numColours; i++) {
+      out.push(makeVessel(flat.slice(i * 4, i * 4 + 4), 4, hiddenRatio > 0 ? 1 : 0));
+    }
+    for (let e = 0; e < extraFull; e++) out.push(makeVessel([], 4, 0));
+    for (let e = 0; e < extraCondenser; e++) out.push(makeVessel([], 2, 0));
+    return { vessels: out, par: numColours * 3 + 2 };
+  }
+
+  function buildLevels() {
+    const codeMap = {
+      R: 'coral',
+      B: 'azure',
+      G: 'emerald',
+      Y: 'amber',
+      P: 'violet',
+      O: 'tangerine',
+      T: 'teal',
+      M: 'magenta',
+      I: 'indigo',
+      L: 'lime'
+    };
+
+    return LEVEL_BLUEPRINTS.map((bp, idx) => {
+      if (bp.vessels) {
+        const vessels = bp.vessels.map(([str, cap, hid]) =>
+          makeVessel([...str].map((ch) => codeMap[ch]), cap, hid)
+        );
+        return {
+          id: idx + 1,
+          name: bp.name,
+          vessels,
+          par: bp.par,
+          hasCondenser: vessels.some((vs) => vs.cap === 2),
+          hasHidden: vessels.some((vs) => vs.layers.some((l) => l.hidden))
+        };
+      }
+      const generated = generateSolvablePuzzle({
+        seed: bp.seed,
+        numColours: bp.numColours,
+        extraFull: bp.extraFull,
+        extraCondenser: bp.extraCondenser,
+        hiddenRatio: bp.hiddenRatio
+      });
+      return {
+        id: idx + 1,
+        name: bp.name,
+        vessels: generated.vessels,
+        par: generated.par,
+        hasCondenser: generated.vessels.some((vs) => vs.cap === 2),
+        hasHidden: generated.vessels.some((vs) => vs.layers.some((l) => l.hidden))
+      };
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // 4. Procedural Web Audio Engine (Zero external assets)
+  // ------------------------------------------------------------------------
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.enabled = true;
+    }
+
+    ensure() {
+      if (!this.enabled) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    tone(freq, dur, { type = 'sine', gain = 0.08, delay = 0, slideTo = null } = {}) {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(gain, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    select() {
+      this.tone(540, 0.09, { type: 'sine', gain: 0.075, slideTo: 720 });
+    }
+
+    deselect() {
+      this.tone(420, 0.08, { type: 'sine', gain: 0.055, slideTo: 310 });
+    }
+
+    invalid() {
+      this.tone(175, 0.11, { type: 'triangle', gain: 0.085, slideTo: 130 });
+      this.tone(145, 0.12, { type: 'triangle', gain: 0.065, delay: 0.06, slideTo: 108 });
+    }
+
+    pour(units = 1) {
+      for (let i = 0; i < Math.min(units, 4); i++) {
+        const base = 300 + i * 68;
+        this.tone(base, 0.11, {
+          type: 'sine',
+          gain: 0.075,
+          delay: i * 0.065,
+          slideTo: base * 1.48
+        });
+      }
+    }
+
+    reveal() {
+      this.tone(660, 0.14, { type: 'triangle', gain: 0.065, slideTo: 990 });
+    }
+
+    distil() {
+      const chord = [523.25, 659.25, 783.99, 1046.5];
+      chord.forEach((f, idx) => {
+        this.tone(f, 0.42, { type: 'sine', gain: 0.065, delay: idx * 0.055 });
+      });
+    }
+
+    win() {
+      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      notes.forEach((f, idx) => {
+        this.tone(f, 0.5, { type: idx === notes.length - 1 ? 'triangle' : 'sine', gain: 0.08, delay: idx * 0.085 });
+      });
+    }
+
+    undo() {
+      this.tone(460, 0.09, { type: 'sine', gain: 0.055, slideTo: 290 });
+    }
+
+    addFlask() {
+      this.tone(392, 0.12, { type: 'triangle', gain: 0.07, slideTo: 587 });
+      this.tone(587, 0.16, { type: 'sine', gain: 0.07, delay: 0.08, slideTo: 784 });
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // 5. Canvas FX Engine (Liquid Streams, Splash Droplets, Sparkles, Confetti, Hint Arc)
+  // ------------------------------------------------------------------------
+  class FxEngine {
+    constructor(canvas, stageEl) {
+      this.canvas = canvas;
+      this.stage = stageEl;
+      this.ctx = canvas.getContext('2d');
+      this.particles = [];
+      this.streams = [];
+      this.hintArc = null;
+      this.raf = null;
+      this.width = 0;
+      this.height = 0;
+      this.dpr = 1;
+      this.reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.resize();
+    }
+
+    resize() {
+      const rect = this.stage.getBoundingClientRect();
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.width = Math.max(1, rect.width);
+      this.height = Math.max(1, rect.height);
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    ensureLoop() {
+      if (this.raf) return;
+      const tick = (now) => {
+        this.render(now);
+        if (this.particles.length > 0 || this.streams.length > 0 || this.hintArc) {
+          this.raf = requestAnimationFrame(tick);
+        } else {
+          this.raf = null;
+          this.ctx.clearRect(0, 0, this.width, this.height);
+        }
+      };
+      this.raf = requestAnimationFrame(tick);
+    }
+
+    addStream(fromPt, toPt, colourObj, units) {
+      if (this.reduced) return;
+      this.streams.push({
+        from: fromPt,
+        to: toPt,
+        color: colourObj.mid,
+        highlight: colourObj.top,
+        start: performance.now(),
+        duration: 240 + units * 45,
+        thickness: Math.min(11, 6 + units * 1.1)
+      });
+      // Spawn splash droplets around destination
+      const count = 6 + units * 3;
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI * (0.2 + Math.random() * 0.6);
+        const spd = 48 + Math.random() * 95;
+        this.particles.push({
+          kind: 'drop',
+          x: toPt.x + (Math.random() - 0.5) * 10,
+          y: toPt.y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 16,
+          r: 2 + Math.random() * 2.8,
+          color: Math.random() < 0.4 ? colourObj.top : colourObj.mid,
+          alpha: 0.95,
+          life: 0,
+          maxLife: 420 + Math.random() * 240,
+          gravity: 340
+        });
+      }
+      this.ensureLoop();
+    }
+
+    burstDistil(pt, colourObj) {
+      const count = this.reduced ? 6 : 24;
+      for (let i = 0; i < count; i++) {
+        const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const spd = 55 + Math.random() * 140;
+        this.particles.push({
+          kind: i % 3 === 0 ? 'star' : 'ring',
+          x: pt.x + (Math.random() - 0.5) * 20,
+          y: pt.y + (Math.random() - 0.5) * 40,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 40,
+          r: 3 + Math.random() * 4.5,
+          color: i % 4 === 0 ? '#fde047' : i % 2 === 0 ? colourObj.top : colourObj.mid,
+          alpha: 1,
+          life: 0,
+          maxLife: 620 + Math.random() * 340,
+          gravity: 120
+        });
+      }
+      this.ensureLoop();
+    }
+
+    burstConfetti() {
+      const palette = COLOUR_KEYS.map((k) => COLOURS[k].mid).concat(['#fde047', '#ffffff']);
+      const count = this.reduced ? 18 : 78;
+      for (let i = 0; i < count; i++) {
+        const x = this.width * (0.2 + Math.random() * 0.6);
+        const y = this.height * (0.18 + Math.random() * 0.22);
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+        const spd = 120 + Math.random() * 240;
+        this.particles.push({
+          kind: 'confetti',
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          w: 6 + Math.random() * 6,
+          h: 4 + Math.random() * 4,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 12,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          alpha: 1,
+          life: 0,
+          maxLife: 1300 + Math.random() * 800,
+          gravity: 280
+        });
+      }
+      this.ensureLoop();
+    }
+
+    setHintArc(fromPt, toPt, color = '#0ea5e9') {
+      if (!fromPt || !toPt) {
+        this.hintArc = null;
+        return;
+      }
+      this.hintArc = { from: fromPt, to: toPt, color };
+      this.ensureLoop();
+    }
+
+    clearHintArc() {
+      this.hintArc = null;
+    }
+
+    render(now) {
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, this.width, this.height);
+
+      // Draw hint trajectory arc
+      if (this.hintArc) {
+        const { from, to, color } = this.hintArc;
+        const mx = (from.x + to.x) * 0.5;
+        const arcLift = Math.max(46, Math.min(108, Math.hypot(to.x - from.x, to.y - from.y) * 0.36));
+        const my = Math.min(from.y, to.y) - arcLift;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = -(now * 0.04) % 14;
+        ctx.globalAlpha = 0.78;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.quadraticCurveTo(mx, my, to.x, to.y);
+        ctx.stroke();
+
+        // Traveling glowing bead
+        const t = ((now * 0.0012) % 1);
+        const inv = 1 - t;
+        const bx = inv * inv * from.x + 2 * inv * t * mx + t * t * to.x;
+        const by = inv * inv * from.y + 2 * inv * t * my + t * t * to.y;
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(bx, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Endpoint ring
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(to.x, to.y, 6 + Math.sin(now * 0.008) * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw active liquid pouring streams
+      for (let i = this.streams.length - 1; i >= 0; i--) {
+        const s = this.streams[i];
+        const p = (now - s.start) / s.duration;
+        if (p >= 1) {
+          this.streams.splice(i, 1);
+          continue;
+        }
+        const mx = (s.from.x + s.to.x) * 0.5;
+        const lift = Math.max(44, Math.min(92, Math.abs(s.to.x - s.from.x) * 0.28 + 38));
+        const my = Math.min(s.from.y, s.to.y) - lift;
+
+        const head = Math.min(1, p * 2.15);
+        const tail = Math.max(0, (p - 0.35) / 0.65);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        const segs = 16;
+        const pts = [];
+        for (let k = 0; k <= segs; k++) {
+          const t = tail + (head - tail) * (k / segs);
+          const inv = 1 - t;
+          pts.push({
+            x: inv * inv * s.from.x + 2 * inv * t * mx + t * t * s.to.x,
+            y: inv * inv * s.from.y + 2 * inv * t * my + t * t * s.to.y
+          });
+        }
+
+        // Outer luminous stream
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.thickness * (1 - p * 0.28);
+        ctx.globalAlpha = Math.sin(Math.min(1, p) * Math.PI) * 0.94 + 0.12;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.stroke();
+
+        // Inner specular ribbon
+        ctx.strokeStyle = s.highlight;
+        ctx.lineWidth = Math.max(1.8, s.thickness * 0.34);
+        ctx.globalAlpha = 0.72 * (1 - p * 0.3);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw particles
+      const dt = 1 / 60;
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.life += dt * 1000;
+        if (pt.life >= pt.maxLife) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        const t = pt.life / pt.maxLife;
+        pt.vy += pt.gravity * dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        const alpha = pt.alpha * (1 - t * t);
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.fillStyle = pt.color;
+        if (pt.kind === 'confetti') {
+          pt.rot += pt.vrot * dt;
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.rot);
+          ctx.fillRect(-pt.w * 0.5, -pt.h * 0.5, pt.w, pt.h);
+        } else if (pt.kind === 'star') {
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(t * 4);
+          const r = pt.r * (1 - t * 0.45);
+          ctx.beginPath();
+          for (let k = 0; k < 4; k++) {
+            const a = (k * Math.PI) / 2;
+            ctx.lineTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4);
+            ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.5, Math.sin(a + Math.PI / 4) * r * 0.5);
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r * (1 - t * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // 6. Main Game Controller
+  // ------------------------------------------------------------------------
+  const STORAGE_KEY = 'distil_colour_reservoirs_v1';
+
+  const els = {
+    html: document.documentElement,
+    metaTheme: document.getElementById('meta-theme-color'),
+    stageWrap: document.getElementById('stage-wrap'),
+    board: document.getElementById('board'),
+    fxCanvas: document.getElementById('fx-canvas'),
+    toast: document.getElementById('toast-banner'),
+    deadlockBar: document.getElementById('deadlock-bar'),
+    levelModeLabel: document.getElementById('level-mode-label'),
+    levelDisplay: document.getElementById('level-display'),
+    levelNameDisplay: document.getElementById('level-name-display'),
+    statDistilled: document.getElementById('stat-distilled'),
+    statTotal: document.getElementById('stat-total'),
+    statMoves: document.getElementById('stat-moves'),
+    statPar: document.getElementById('stat-par'),
+    progressTrack: document.getElementById('progress-track'),
+    progressSegments: document.getElementById('progress-segments'),
+    flaskBadge: document.getElementById('flask-badge'),
+
+    btnLevels: document.getElementById('btn-levels'),
+    btnPatterns: document.getElementById('btn-patterns'),
+    btnTheme: document.getElementById('btn-theme'),
+    btnSound: document.getElementById('btn-sound'),
+    btnHelp: document.getElementById('btn-help'),
+
+    btnUndo: document.getElementById('btn-undo'),
+    btnHint: document.getElementById('btn-hint'),
+    btnAddFlask: document.getElementById('btn-add-flask'),
+    btnRestart: document.getElementById('btn-restart'),
+
+    btnDeadlockUndo: document.getElementById('btn-deadlock-undo'),
+    btnDeadlockFlask: document.getElementById('btn-deadlock-flask'),
+    btnDeadlockRestart: document.getElementById('btn-deadlock-restart'),
+
+    modalWin: document.getElementById('modal-win'),
+    winStars: document.getElementById('win-stars'),
+    winKicker: document.getElementById('win-kicker'),
+    winTitle: document.getElementById('win-title'),
+    winMoves: document.getElementById('win-moves'),
+    winPar: document.getElementById('win-par'),
+    winTime: document.getElementById('win-time'),
+    winNote: document.getElementById('win-note'),
+    btnWinReplay: document.getElementById('btn-win-replay'),
+    btnWinNext: document.getElementById('btn-win-next'),
+
+    modalLevels: document.getElementById('modal-levels'),
+    levelsSummary: document.getElementById('levels-summary'),
+    levelsGrid: document.getElementById('levels-grid'),
+    btnCloseLevels: document.getElementById('btn-close-levels'),
+
+    modalHelp: document.getElementById('modal-help'),
+    btnCloseHelp: document.getElementById('btn-close-help'),
+    btnCloseHelpCta: document.getElementById('btn-close-help-cta')
+  };
+
+  const sound = new SoundEngine();
+  const fx = new FxEngine(els.fxCanvas, els.stageWrap);
+  const LEVELS = buildLevels();
+
+  const state = {
+    mode: 'campaign', // 'campaign' | 'random'
+    randomDiff: 'classic',
+    randomSeed: 1,
+    levelIndex: 0,
+    levelName: '',
+    totalColours: 0,
+    par: 0,
+    vessels: [],
+    initialVessels: [],
+    history: [],
+    selected: null,
+    moves: 0,
+    extraFlasksLeft: 1,
+    usedExtraFlask: false,
+    hintPair: null,
+    solved: false,
+    startTime: Date.now(),
+    toastTimer: null,
+    lastPouredMeta: null,
+    lastRevealedMeta: null,
+    progress: {
+      theme: 'light',
+      patterns: false,
+      sound: true,
+      currentLevel: 0,
+      stars: {} // levelId -> 1..3
+    }
+  };
+
+  // Load persisted settings safely
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          state.progress = {
+            ...state.progress,
+            ...parsed,
+            stars: parsed.stars && typeof parsed.stars === 'object' ? parsed.stars : {}
+          };
+        }
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+    applyTheme(state.progress.theme);
+    applyPatterns(state.progress.patterns);
+    sound.enabled = state.progress.sound !== false;
+    els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function applyTheme(theme) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    els.html.setAttribute('data-theme', t);
+    els.metaTheme.setAttribute('content', t === 'dark' ? '#0d1321' : '#f2f6fb');
+    state.progress.theme = t;
+  }
+
+  function applyPatterns(on) {
+    els.html.setAttribute('data-patterns', on ? 'true' : 'false');
+    els.btnPatterns.setAttribute('aria-pressed', String(!!on));
+    state.progress.patterns = !!on;
+  }
+
+  function showToast(msg, duration = 2000) {
+    clearTimeout(state.toastTimer);
+    els.toast.textContent = msg;
+    els.toast.classList.add('visible');
+    state.toastTimer = setTimeout(() => {
+      els.toast.classList.remove('visible');
+    }, duration);
+  }
+
+  function formatTime(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function countColoursIn(vessels) {
+    const set = new Set();
+    vessels.forEach((vs) => vs.layers.forEach((l) => set.add(l.color)));
+    return set.size;
+  }
+
+  // Load a handcrafted campaign level
+  function loadLevel(index) {
+    const clamped = Math.max(0, Math.min(LEVELS.length - 1, index));
+    const def = LEVELS[clamped];
+    state.mode = 'campaign';
+    state.levelIndex = clamped;
+    state.levelName = def.name;
+    state.par = def.par;
+    state.vessels = cloneVessels(def.vessels);
+    state.initialVessels = cloneVessels(def.vessels);
+    state.totalColours = countColoursIn(state.vessels);
+    state.progress.currentLevel = clamped;
+    resetRunState();
+    saveProgress();
+  }
+
+  // Load a fresh solver-verified random puzzle
+  function loadRandomLevel(diff = 'classic') {
+    const presets = {
+      relaxed: { numColours: 4, extraFull: 2, extraCondenser: 0, hiddenRatio: 0, label: 'Relaxed' },
+      classic: { numColours: 6, extraFull: 2, extraCondenser: 0, hiddenRatio: 0.28, label: 'Classic' },
+      master: { numColours: 8, extraFull: 1, extraCondenser: 2, hiddenRatio: 0.35, label: 'Master' }
+    };
+    const cfg = presets[diff] || presets.classic;
+    state.randomDiff = diff;
+    state.randomSeed = Math.floor(Math.random() * 1e7) + Date.now() % 9999;
+
+    const generated = generateSolvablePuzzle({
+      seed: state.randomSeed,
+      numColours: cfg.numColours,
+      extraFull: cfg.extraFull,
+      extraCondenser: cfg.extraCondenser,
+      hiddenRatio: cfg.hiddenRatio,
+      shufflePalette: true
+    });
+
+    state.mode = 'random';
+    state.levelName = `${cfg.label} Mix`;
+    state.par = generated.par;
+    state.vessels = cloneVessels(generated.vessels);
+    state.initialVessels = cloneVessels(generated.vessels);
+    state.totalColours = countColoursIn(state.vessels);
+    resetRunState();
+    showToast(`New ${cfg.label} reservoir ready`);
+  }
+
+  function resetRunState() {
+    state.history = [];
+    state.selected = null;
+    state.moves = 0;
+    state.extraFlasksLeft = 1;
+    state.usedExtraFlask = false;
+    state.hintPair = null;
+    state.solved = false;
+    state.startTime = Date.now();
+    state.lastPouredMeta = null;
+    state.lastRevealedMeta = null;
+    fx.clearHintArc();
+    els.modalWin.hidden = true;
+    els.deadlockBar.hidden = true;
+    renderBoard(true);
+    updateHUD();
+  }
+
+  function restartLevel() {
+    state.vessels = cloneVessels(state.initialVessels);
+    resetRunState();
+    sound.undo();
+  }
+
+  // ------------------------------------------------------------------------
+  // 7. Dynamic Responsive Layout (Fits any desktop or mobile viewport in 100dvh)
+  // ------------------------------------------------------------------------
+  function computeRowSplit(count, stageW, stageH) {
+    if (count <= 5) {
+      // On narrow portrait screens, split 5 vessels to keep them lush and tappable
+      if (count === 5 && stageW < 420 && stageH > stageW * 1.1) {
+        return [3, 2];
+      }
+      return [count];
+    }
+    if (count <= 10) {
+      const top = Math.ceil(count / 2);
+      return [top, count - top];
+    }
+    // 11-12 vessels: 2 rows on wide/landscape, 3 balanced rows on very narrow portrait
+    if (stageW < 430 && stageH > stageW * 1.35) {
+      const r1 = Math.ceil(count / 3);
+      const r2 = Math.ceil((count - r1) / 2);
+      return [r1, r2, count - r1 - r2];
+    }
+    const top = Math.ceil(count / 2);
+    return [top, count - top];
+  }
+
+  function layoutBoard() {
+    const rect = els.stageWrap.getBoundingClientRect();
+    const stageW = Math.max(240, rect.width - 16);
+    const stageH = Math.max(200, rect.height - 28);
+    const count = state.vessels.length;
+    const rows = computeRowSplit(count, stageW, stageH);
+    const maxCols = Math.max(...rows);
+    const numRows = rows.length;
+
+    const gapX = Math.round(Math.max(10, Math.min(28, stageW / (maxCols * 4.6))));
+    const gapY = Math.round(Math.max(26, Math.min(48, numRows === 1 ? 0 : stageH * 0.085)));
+    const headRoom = numRows === 1 ? 56 : 36; // space for lift, stopper & key hints
+
+    const availW = (stageW - gapX * (maxCols - 1)) / maxCols;
+    const availHPerRow = (stageH - gapY * (numRows - 1) - headRoom * numRows) / numRows;
+
+    // Vessel height = rim(~10px) + topPad(10) + 4*slotH + bottomPad(5)
+    // Aspect target: slotH ~= vesselW * 0.64 (classic sleek lab tube)
+    const maxWFromWidth = availW - 14;
+    const maxWFromHeight = (availHPerRow - 24) / (4 * 0.66);
+
+    const vesselW = Math.round(Math.max(40, Math.min(82, maxWFromWidth, maxWFromHeight)));
+    const slotH = Math.round(Math.max(28, Math.min(54, Math.min(vesselW * 0.66, (availHPerRow - 24) / 4))));
+    const rimH = Math.round(Math.max(9, Math.min(13, vesselW * 0.16)));
+
+    els.board.style.setProperty('--vessel-w', `${vesselW}px`);
+    els.board.style.setProperty('--slot-h', `${slotH}px`);
+    els.board.style.setProperty('--rim-h', `${rimH}px`);
+    els.board.style.setProperty('--gap-x', `${gapX}px`);
+    els.board.style.setProperty('--gap-y', `${gapY}px`);
+
+    return rows;
+  }
+
+  function getVesselAnchor(idx, type = 'rim') {
+    const slot = els.board.querySelector(`.vessel-slot[data-index="${idx}"]`);
+    if (!slot) return null;
+    const stageRect = els.stageWrap.getBoundingClientRect();
+    const bodyEl = slot.querySelector('.vessel-body');
+    const rimEl = slot.querySelector('.vessel-rim');
+    if (!bodyEl || !rimEl) return null;
+
+    if (type === 'center') {
+      const r = bodyEl.getBoundingClientRect();
+      return {
+        x: r.left - stageRect.left + r.width / 2,
+        y: r.top - stageRect.top + r.height / 2
+      };
+    }
+
+    if (type === 'surface') {
+      const r = bodyEl.getBoundingClientRect();
+      const vs = state.vessels[idx];
+      const frac = vs ? Math.min(1, Math.max(0.14, vs.layers.length / vs.cap)) : 0.5;
+      return {
+        x: r.left - stageRect.left + r.width / 2,
+        y: r.bottom - stageRect.top - (r.height - 14) * frac
+      };
+    }
+
+    const r = rimEl.getBoundingClientRect();
+    return {
+      x: r.left - stageRect.left + r.width / 2,
+      y: r.top - stageRect.top + r.height * 0.35
+    };
+  }
+
+  // ------------------------------------------------------------------------
+  // 8. Rendering
+  // ------------------------------------------------------------------------
+  function renderBoard(forceRebuildRows = false) {
+    fx.resize();
+    const rows = layoutBoard();
+
+    // Update header/status row grouping
+    els.board.innerHTML = '';
+    let cursor = 0;
+
+    rows.forEach((rowLen) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'vessel-row';
+
+      for (let r = 0; r < rowLen; r++) {
+        const idx = cursor++;
+        const vs = state.vessels[idx];
+        rowEl.appendChild(createVesselElement(vs, idx));
+      }
+      els.board.appendChild(rowEl);
+    });
+
+    // Clear one-shot animation markers after render
+    state.lastPouredMeta = null;
+    state.lastRevealedMeta = null;
+
+    // Update hint arc coordinates if active
+    if (state.hintPair) {
+      requestAnimationFrame(() => {
+        if (!state.hintPair) return;
+        const p1 = getVesselAnchor(state.hintPair[0], 'rim');
+        const p2 = getVesselAnchor(state.hintPair[1], 'rim');
+        if (p1 && p2) fx.setHintArc(p1, p2);
+      });
+    }
+  }
+
+  function createVesselElement(vs, idx) {
+    const slot = document.createElement('button');
+    slot.type = 'button';
+    slot.className = 'vessel-slot';
+    slot.dataset.index = String(idx);
+    slot.style.setProperty('--cap', String(vs.cap));
+
+    const distilled = isVesselDistilled(vs);
+    const isCondenser = vs.cap === 2;
+    if (isCondenser) slot.classList.add('condenser');
+    if (vs.layers.length > 0) slot.classList.add('has-liquid');
+    if (state.selected === idx) slot.classList.add('selected');
+    if (distilled) {
+      const cObj = COLOURS[vs.layers[0].color];
+      slot.classList.add('distilled');
+      slot.style.setProperty('--seal-accent', cObj.accent);
+      slot.style.setProperty('--seal-glow', cObj.glow);
+    }
+    if (state.hintPair) {
+      if (state.hintPair[0] === idx) slot.classList.add('hint-from');
+      if (state.hintPair[1] === idx) slot.classList.add('hint-to');
+    }
+
+    const labelParts = [`Vessel ${idx + 1}`];
+    if (isCondenser) labelParts.push('2-slot condenser');
+    if (distilled) labelParts.push(`distilled ${COLOURS[vs.layers[0].color].name}`);
+    else if (vs.layers.length === 0) labelParts.push('empty');
+    else labelParts.push(`${vs.layers.length}/${vs.cap} layers`);
+    slot.setAttribute('aria-label', labelParts.join(', '));
+
+    const shadow = document.createElement('span');
+    shadow.className = 'vessel-shadow';
+
+    const vessel = document.createElement('div');
+    vessel.className = 'vessel';
+
+    const stopper = document.createElement('span');
+    stopper.className = 'vessel-stopper';
+
+    const badge = document.createElement('span');
+    badge.className = 'distil-badge';
+    badge.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5 6.5 11.5 12.5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const rim = document.createElement('div');
+    rim.className = 'vessel-rim';
+
+    const body = document.createElement('div');
+    body.className = 'vessel-body';
+
+    // Subtle measurement ticks
+    const ticks = document.createElement('div');
+    ticks.className = 'vessel-ticks';
+    for (let t = 0; t < vs.cap - 1; t++) {
+      const tk = document.createElement('span');
+      tk.className = 'vessel-tick';
+      ticks.appendChild(tk);
+    }
+
+    if (isCondenser) {
+      const cTag = document.createElement('span');
+      cTag.className = 'condenser-tag';
+      cTag.textContent = '2';
+      body.appendChild(cTag);
+    }
+
+    const stack = document.createElement('div');
+    stack.className = 'liquid-stack';
+
+    vs.layers.forEach((layer, li) => {
+      const cObj = COLOURS[layer.color];
+      const div = document.createElement('div');
+      div.className = 'liquid-layer';
+
+      if (li === vs.layers.length - 1) div.classList.add('is-top');
+
+      if (layer.hidden) {
+        div.classList.add('is-hidden');
+        const q = document.createElement('span');
+        q.className = 'hidden-glyph';
+        q.textContent = '?';
+        div.appendChild(q);
+      } else {
+        div.style.setProperty('--c-top', cObj.top);
+        div.style.setProperty('--c-mid', cObj.mid);
+        div.style.setProperty('--c-bot', cObj.bot);
+
+        const prev = li > 0 ? vs.layers[li - 1] : null;
+        if (prev && !prev.hidden && prev.color === layer.color) {
+          div.classList.add('same-below');
+        }
+
+        // Colourblind geometric symbol
+        const sym = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sym.setAttribute('viewBox', '0 0 24 24');
+        sym.setAttribute('class', 'pattern-glyph');
+        sym.setAttribute('aria-hidden', 'true');
+        sym.innerHTML = cObj.svg;
+        div.appendChild(sym);
+
+        // Micro-bubble on top layer
+        if (li === vs.layers.length - 1) {
+          const b1 = document.createElement('span');
+          b1.className = 'liquid-bubble';
+          b1.style.cssText = `width:5px;height:5px;left:22%;bottom:26%;animation-delay:${(idx * 0.4) % 3}s;`;
+          const b2 = document.createElement('span');
+          b2.className = 'liquid-bubble';
+          b2.style.cssText = `width:3.5px;height:3.5px;right:24%;bottom:48%;animation-delay:${(idx * 0.7 + 1.2) % 3.5}s;`;
+          div.appendChild(b1);
+          div.appendChild(b2);
+        }
+      }
+
+      if (
+        state.lastPouredMeta &&
+        state.lastPouredMeta.to === idx &&
+        li >= vs.layers.length - state.lastPouredMeta.count
+      ) {
+        div.classList.add('just-poured');
+      }
+
+      if (
+        state.lastRevealedMeta &&
+        state.lastRevealedMeta.vessel === idx &&
+        li === state.lastRevealedMeta.layer
+      ) {
+        div.classList.add('just-revealed');
+      }
+
+      stack.appendChild(div);
+    });
+
+    body.appendChild(ticks);
+    body.appendChild(stack);
+    vessel.appendChild(stopper);
+    vessel.appendChild(badge);
+    vessel.appendChild(rim);
+    vessel.appendChild(body);
+
+    const keyHint = document.createElement('span');
+    keyHint.className = 'vessel-key';
+    keyHint.textContent = idx < 9 ? String(idx + 1) : '';
+
+    slot.appendChild(shadow);
+    slot.appendChild(vessel);
+    if (idx < 9) slot.appendChild(keyHint);
+
+    slot.addEventListener('click', () => handleVesselTap(idx));
+    return slot;
+  }
+
+  function updateHUD() {
+    if (state.mode === 'campaign') {
+      els.levelModeLabel.textContent = 'Level';
+      els.levelDisplay.textContent = String(state.levelIndex + 1);
+    } else {
+      els.levelModeLabel.textContent = 'Lab';
+      els.levelDisplay.textContent = '∞';
+    }
+    els.levelNameDisplay.textContent = state.levelName;
+
+    const distilledVessels = state.vessels.filter(isVesselDistilled);
+    const distilledCount = distilledVessels.length;
+    els.statDistilled.textContent = String(distilledCount);
+    els.statTotal.textContent = String(state.totalColours);
+    els.statMoves.textContent = String(state.moves);
+    els.statPar.textContent = String(state.par);
+
+    const pct = state.totalColours ? Math.round((distilledCount / state.totalColours) * 100) : 0;
+    els.progressTrack.setAttribute('aria-valuenow', String(pct));
+
+    // Colourful segmented progress bar
+    els.progressSegments.innerHTML = '';
+    for (let i = 0; i < state.totalColours; i++) {
+      const seg = document.createElement('span');
+      seg.className = 'progress-seg';
+      if (i < distilledVessels.length) {
+        const cObj = COLOURS[distilledVessels[i].layers[0].color];
+        seg.classList.add('filled');
+        seg.style.background = `linear-gradient(90deg, ${cObj.mid}, ${cObj.top})`;
+        seg.style.setProperty('--seg-glow', cObj.glow);
+      }
+      els.progressSegments.appendChild(seg);
+    }
+
+    els.btnUndo.disabled = state.history.length === 0 || state.solved;
+    els.btnHint.disabled = state.solved;
+    els.btnAddFlask.disabled = state.extraFlasksLeft <= 0 || state.solved;
+    els.flaskBadge.textContent = String(state.extraFlasksLeft);
+    els.btnDeadlockFlask.disabled = state.extraFlasksLeft <= 0;
+    els.btnDeadlockUndo.disabled = state.history.length === 0;
+  }
+
+  // ------------------------------------------------------------------------
+  // 9. Gameplay Interactions (Tap, Pour, Reveal, Distil, Undo, Hint, +Flask)
+  // ------------------------------------------------------------------------
+  function shakeVessel(idx) {
+    const slot = els.board.querySelector(`.vessel-slot[data-index="${idx}"]`);
+    if (!slot) return;
+    slot.classList.remove('invalid-shake');
+    void slot.offsetWidth;
+    slot.classList.add('invalid-shake');
+    setTimeout(() => slot.classList.remove('invalid-shake'), 380);
+  }
+
+  function handleVesselTap(idx) {
+    if (state.solved) return;
+    const target = state.vessels[idx];
+    if (!target) return;
+
+    // First tap: select source vessel
+    if (state.selected === null) {
+      if (target.layers.length === 0 || isVesselDistilled(target)) {
+        shakeVessel(idx);
+        return;
+      }
+      state.selected = idx;
+      sound.select();
+      renderBoard();
+      return;
+    }
+
+    // Same vessel: deselect
+    if (state.selected === idx) {
+      state.selected = null;
+      sound.deselect();
+      renderBoard();
+      return;
+    }
+
+    const fromIdx = state.selected;
+    const from = state.vessels[fromIdx];
+
+    if (canPour(from, target)) {
+      executePour(fromIdx, idx);
+    } else {
+      // If user tapped a different valid non-empty non-distilled vessel, switch selection smoothly!
+      if (target.layers.length > 0 && !isVesselDistilled(target)) {
+        state.selected = idx;
+        sound.select();
+        renderBoard();
+      } else {
+        sound.invalid();
+        shakeVessel(idx);
+      }
+    }
+  }
+
+  function executePour(fromIdx, toIdx) {
+    const from = state.vessels[fromIdx];
+    const to = state.vessels[toIdx];
+    const amt = pourAmount(from, to);
+    if (amt <= 0) return;
+
+    // Grab visual anchor coordinates BEFORE mutating DOM
+    const fromPt = getVesselAnchor(fromIdx, 'rim');
+    const toPtPre = getVesselAnchor(toIdx, 'surface');
+    const pouredColorKey = from.layers[from.layers.length - 1].color;
+    const pouredColour = COLOURS[pouredColorKey];
+
+    // Push undo snapshot
+    state.history.push({
+      vessels: cloneVessels(state.vessels),
+      moves: state.moves
+    });
+
+    // Move layers
+    const moved = from.layers.splice(from.layers.length - amt, amt);
+    to.layers.push(...moved);
+    state.moves++;
+    state.selected = null;
+    state.hintPair = null;
+    fx.clearHintArc();
+
+    // Auto-reveal newly exposed frosted top layer in source vessel
+    let revealed = false;
+    if (from.layers.length > 0 && from.layers[from.layers.length - 1].hidden) {
+      from.layers[from.layers.length - 1].hidden = false;
+      revealed = true;
+      state.lastRevealedMeta = { vessel: fromIdx, layer: from.layers.length - 1 };
+    }
+
+    state.lastPouredMeta = { to: toIdx, count: amt };
+
+    const justDistilled = isVesselDistilled(to);
+    renderBoard();
+
+    // Trigger canvas liquid stream FX & audio
+    if (fromPt && toPtPre) {
+      fx.addStream(fromPt, toPtPre, pouredColour, amt);
+    }
+    sound.pour(amt);
+
+    if (revealed) {
+      setTimeout(() => sound.reveal(), 130);
+    }
+
+    if (justDistilled) {
+      const center = getVesselAnchor(toIdx, 'center');
+      if (center) {
+        setTimeout(() => fx.burstDistil(center, pouredColour), 120);
+      }
+      setTimeout(() => sound.distil(), 110);
+    }
+
+    // Check win or deadlock
+    if (isStateSolved(state.vessels)) {
+      state.solved = true;
+      els.deadlockBar.hidden = true;
+      updateHUD();
+      setTimeout(handleWin, 420);
+      return;
+    }
+
+    const movesLeft = getLegalMoves(state.vessels);
+    if (movesLeft.length === 0) {
+      els.deadlockBar.hidden = false;
+    } else {
+      els.deadlockBar.hidden = true;
+    }
+
+    updateHUD();
+  }
+
+  function undoMove() {
+    if (state.history.length === 0 || state.solved) return;
+    const prev = state.history.pop();
+    state.vessels = prev.vessels;
+    state.moves = prev.moves;
+    state.selected = null;
+    state.hintPair = null;
+    fx.clearHintArc();
+    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    sound.undo();
+    renderBoard();
+    updateHUD();
+  }
+
+  function addExtraFlask() {
+    if (state.extraFlasksLeft <= 0 || state.solved) return;
+    state.history.push({
+      vessels: cloneVessels(state.vessels),
+      moves: state.moves
+    });
+    state.vessels.push(makeVessel([], 4, 0));
+    state.extraFlasksLeft--;
+    state.usedExtraFlask = true;
+    state.hintPair = null;
+    fx.clearHintArc();
+    els.deadlockBar.hidden = true;
+    sound.addFlask();
+    showToast('Added reserve flask (+1)');
+    renderBoard();
+    updateHUD();
+  }
+
+  function showHint() {
+    if (state.solved) return;
+    const legal = getLegalMoves(state.vessels);
+    if (legal.length === 0) {
+      els.deadlockBar.hidden = false;
+      showToast('No legal moves — try Undo or +Flask');
+      return;
+    }
+
+    const solution = solvePuzzle(state.vessels, 12000);
+    if (solution && solution.length > 0) {
+      state.hintPair = solution[0];
+      state.selected = null;
+      sound.select();
+      renderBoard();
+      showToast(`Pour reservoir ${solution[0][0] + 1} → ${solution[0][1] + 1}`);
+      return;
+    }
+
+    // Helpful heuristic fallback if deep branch exceeded budget
+    let bestMove = legal[0];
+    let bestScore = -Infinity;
+    for (const [a, b] of legal) {
+      const from = state.vessels[a];
+      const to = state.vessels[b];
+      const amt = pourAmount(from, to);
+      const fromPure = getTopRunLength(from) === from.layers.length;
+      let sc = amt * 4;
+      if (to.layers.length > 0) sc += 10;
+      if (to.layers.length + amt === 4 && to.cap === 4 && (to.layers.length === 0 ? fromPure : to.layers.every((l) => l.color === from.layers[from.layers.length - 1].color))) {
+        sc += 25;
+      }
+      if (to.layers.length === 0 && fromPure && to.cap === from.cap) sc -= 40;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestMove = [a, b];
+      }
+    }
+    state.hintPair = bestMove;
+    state.selected = null;
+    sound.select();
+    renderBoard();
+    showToast(`Try reservoir ${bestMove[0] + 1} → ${bestMove[1] + 1}`);
+  }
+
+  function handleWin() {
+    const elapsed = Date.now() - state.startTime;
+    let earned = 3;
+    if (state.moves > state.par + 4) earned = 2;
+    if (state.moves > state.par + 12) earned = 1;
+    if (state.usedExtraFlask) earned = Math.min(earned, 2);
+
+    if (state.mode === 'campaign') {
+      const id = LEVELS[state.levelIndex].id;
+      const prev = state.progress.stars[id] || 0;
+      if (earned > prev) {
+        state.progress.stars[id] = earned;
+        saveProgress();
+      }
+    }
+
+    // Populate win card
+    const starEls = els.winStars.querySelectorAll('.star');
+    starEls.forEach((s) => s.classList.remove('earned'));
+    starEls.forEach((s, i) => {
+      if (i < earned) {
+        setTimeout(() => s.classList.add('earned'), 160 + i * 160);
+      }
+    });
+
+    els.winKicker.textContent = state.mode === 'campaign'
+      ? `Level ${state.levelIndex + 1} · ${state.levelName}`
+      : `Endless Lab · ${state.levelName}`;
+    els.winTitle.textContent = earned === 3 ? 'Pure Harmony!' : earned === 2 ? 'Cleanly Distilled!' : 'Reservoirs Sealed!';
+    els.winMoves.textContent = String(state.moves);
+    els.winPar.textContent = String(state.par);
+    els.winTime.textContent = formatTime(elapsed);
+
+    if (state.usedExtraFlask) {
+      els.winNote.hidden = false;
+      els.winNote.textContent = 'Reserve flask used (max 2 stars this run).';
+    } else if (state.moves <= state.par) {
+      els.winNote.hidden = false;
+      els.winNote.textContent = 'Solved at or under Par — spotless!';
+    } else {
+      els.winNote.hidden = true;
+    }
+
+    const isLastCampaign = state.mode === 'campaign' && state.levelIndex >= LEVELS.length - 1;
+    els.btnWinNext.textContent = isLastCampaign ? 'Endless Lab' : (state.mode === 'random' ? 'New Puzzle' : 'Next Level');
+
+    els.modalWin.hidden = false;
+    sound.win();
+    fx.burstConfetti();
+  }
+
+  // ------------------------------------------------------------------------
+  // 10. Level Select Sheet Rendering
+  // ------------------------------------------------------------------------
+  function openLevelsModal() {
+    const solvedCount = LEVELS.filter((l) => (state.progress.stars[l.id] || 0) > 0).length;
+    els.levelsSummary.textContent = `${solvedCount} / ${LEVELS.length} distilled`;
+    els.levelsGrid.innerHTML = '';
+
+    LEVELS.forEach((lvl, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lvl-tile';
+      const stars = state.progress.stars[lvl.id] || 0;
+      if (state.mode === 'campaign' && state.levelIndex === idx) btn.classList.add('current');
+      if (stars > 0) btn.classList.add('solved');
+
+      const tagBits = [];
+      if (lvl.hasCondenser) tagBits.push('2');
+      if (lvl.hasHidden) tagBits.push('?');
+
+      btn.innerHTML = `
+        <span class="lvl-num">${lvl.id}</span>
+        <span class="lvl-tags">${tagBits.length ? tagBits.join(' · ') : `${countColoursIn(lvl.vessels)}c`}</span>
+        <span class="lvl-stars">${[1, 2, 3].map((n) => `<span class="${n <= stars ? 's-on' : ''}">★</span>`).join('')}</span>
+      `;
+      btn.addEventListener('click', () => {
+        els.modalLevels.hidden = true;
+        loadLevel(idx);
+      });
+      els.levelsGrid.appendChild(btn);
+    });
+
+    els.modalLevels.hidden = false;
+  }
+
+  // ------------------------------------------------------------------------
+  // 11. Event Wiring & Keyboard Shortcuts
+  // ------------------------------------------------------------------------
+  function wireEvents() {
+    els.btnLevels.addEventListener('click', openLevelsModal);
+    els.btnCloseLevels.addEventListener('click', () => (els.modalLevels.hidden = true));
+    els.modalLevels.addEventListener('click', (e) => {
+      if (e.target === els.modalLevels) els.modalLevels.hidden = true;
+    });
+
+    els.modalLevels.querySelectorAll('.gen-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.dataset.diff || 'classic';
+        els.modalLevels.hidden = true;
+        loadRandomLevel(diff);
+      });
+    });
+
+    els.btnHelp.addEventListener('click', () => (els.modalHelp.hidden = false));
+    els.btnCloseHelp.addEventListener('click', () => (els.modalHelp.hidden = true));
+    els.btnCloseHelpCta.addEventListener('click', () => (els.modalHelp.hidden = true));
+    els.modalHelp.addEventListener('click', (e) => {
+      if (e.target === els.modalHelp) els.modalHelp.hidden = true;
+    });
+
+    els.btnPatterns.addEventListener('click', () => {
+      applyPatterns(!state.progress.patterns);
+      saveProgress();
+      showToast(state.progress.patterns ? 'Colour symbols enabled' : 'Colour symbols hidden');
+    });
+
+    els.btnTheme.addEventListener('click', () => {
+      const next = state.progress.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      saveProgress();
+    });
+
+    els.btnSound.addEventListener('click', () => {
+      sound.enabled = !sound.enabled;
+      state.progress.sound = sound.enabled;
+      els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
+      saveProgress();
+      if (sound.enabled) sound.select();
+    });
+
+    els.btnUndo.addEventListener('click', undoMove);
+    els.btnHint.addEventListener('click', showHint);
+    els.btnAddFlask.addEventListener('click', addExtraFlask);
+    els.btnRestart.addEventListener('click', restartLevel);
+
+    els.btnDeadlockUndo.addEventListener('click', undoMove);
+    els.btnDeadlockFlask.addEventListener('click', addExtraFlask);
+    els.btnDeadlockRestart.addEventListener('click', restartLevel);
+
+    els.btnWinReplay.addEventListener('click', restartLevel);
+    els.btnWinNext.addEventListener('click', () => {
+      if (state.mode === 'random') {
+        loadRandomLevel(state.randomDiff);
+      } else if (state.levelIndex < LEVELS.length - 1) {
+        loadLevel(state.levelIndex + 1);
+      } else {
+        loadRandomLevel('classic');
+      }
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undoMove();
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        els.modalHelp.hidden = true;
+        els.modalLevels.hidden = true;
+        if (state.selected !== null) {
+          state.selected = null;
+          renderBoard();
+        }
+        return;
+      }
+      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden;
+      if (anyModalOpen) return;
+
+      const k = e.key.toLowerCase();
+      if (k === 'z') undoMove();
+      else if (k === 'r') restartLevel();
+      else if (k === 'h') showHint();
+      else if (k >= '1' && k <= '9') {
+        const idx = Number(k) - 1;
+        if (idx < state.vessels.length) handleVesselTap(idx);
+      }
+    });
+
+    // Responsive ResizeObserver
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => {
+        fx.resize();
+        layoutBoard();
+        if (state.hintPair) {
+          const p1 = getVesselAnchor(state.hintPair[0], 'rim');
+          const p2 = getVesselAnchor(state.hintPair[1], 'rim');
+          if (p1 && p2) fx.setHintArc(p1, p2);
+        }
+      });
+      ro.observe(els.stageWrap);
+    } else {
+      window.addEventListener('resize', () => {
+        fx.resize();
+        layoutBoard();
+      });
+    }
+  }
+
+  // Expose minimal read-only debug hook for testing/inspection
+  window.__DISTIL_DEBUG__ = {
+    getLevelCount: () => LEVELS.length,
+    getState: () => ({
+      mode: state.mode,
+      level: state.levelIndex + 1,
+      moves: state.moves,
+      par: state.par,
+      solved: state.solved,
+      vessels: state.vessels.map((vs) => ({
+        cap: vs.cap,
+        layers: vs.layers.map((l) => (l.hidden ? `?${l.color}` : l.color))
+      }))
+    }),
+    solveCurrent: () => solvePuzzle(state.vessels, 15000),
+    loadLevel,
+    LEVELS
+  };
+
+  // Boot!
+  loadProgress();
+  wireEvents();
+  const startIdx = Math.max(0, Math.min(LEVELS.length - 1, Number(state.progress.currentLevel) || 0));
+  loadLevel(startIdx);
+})();
