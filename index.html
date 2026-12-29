@@ -634,9 +634,26 @@
         </div>
       </div>
       <div class="win-note" id="win-note" hidden></div>
-      <div class="modal-actions">
-        <button class="btn-secondary" id="btn-win-replay" type="button">Replay</button>
+      <div class="modal-actions win-actions">
+        <button class="btn-secondary" id="btn-win-replay" type="button">Restart</button>
+        <button class="btn-secondary" id="btn-win-menu" type="button">Main Menu</button>
         <button class="btn-primary" id="btn-win-next" type="button">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="modal-backdrop" id="modal-game-over" hidden>
+    <div class="modal-card game-over-card" role="dialog" aria-modal="true" aria-labelledby="game-over-title" aria-describedby="game-over-message">
+      <div class="game-over-icon" aria-hidden="true">!</div>
+      <div class="win-kicker">Game Over</div>
+      <h2 class="modal-title" id="game-over-title">No Moves Left</h2>
+      <p class="exit-sub" id="game-over-message">No valid transfers remain. Undo a move or add a flask to continue, or restart the level.</p>
+      <div class="game-over-actions">
+        <button class="btn-secondary" id="btn-game-over-undo" type="button">Undo Move</button>
+        <button class="btn-secondary" id="btn-game-over-flask" type="button">+Flask</button>
+        <button class="btn-secondary" id="btn-game-over-restart" type="button">Restart</button>
+        <button class="btn-primary" id="btn-game-over-menu" type="button">Main Menu</button>
       </div>
     </div>
   </div>
@@ -780,6 +797,7 @@
               Use the Phase 9 Target Reservoir rack to check each required colour and quantity. Fill each standard <strong>4-slot</strong> vessel with <strong>4 matching units</strong> to distil and seal it. Phase 13 tank counters show remaining stock; each primary pour and mixer ingredient consumes a unit. Undo or restart to restore supply.
               In <strong>Level 2: Prism Crossing</strong>, filter the decoy-rich clues first, manage the reduced Red/Blue stock, and wait for the moving shutter to clear a vessel before pouring. The Phase 16 flow gate also sweeps the transfer lane; time each pour for a clear path. It pauses while the mixer or filter is open.
               The live <strong>Score</strong> adds 100 for each clean mixed unit delivered to a matching target, 250 per completed target, 10 per remaining primary unit, and a 100-point bonus for a run without contamination.
+              If no valid transfers remain, the <strong>Game Over</strong> screen offers recovery, restart, and main-menu options.
             </p>
           </article>
         </div>

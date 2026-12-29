@@ -180,6 +180,13 @@
     'Check the rack for remaining goals.',
     'All targets complete — level clear!'
   ];
+  const PHASE_19_MESSAGES = [
+    'Phase 19: Every target filled — victory!',
+    'All reservoirs sealed correctly.',
+    'No moves left? Choose a recovery option.',
+    'Restart the level and try a new route.',
+    'Return to the main menu anytime.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -1118,6 +1125,12 @@
     btnDeadlockRestart: document.getElementById('btn-deadlock-restart'),
 
     modalWin: document.getElementById('modal-win'),
+    modalGameOver: document.getElementById('modal-game-over'),
+    gameOverMessage: document.getElementById('game-over-message'),
+    btnGameOverUndo: document.getElementById('btn-game-over-undo'),
+    btnGameOverFlask: document.getElementById('btn-game-over-flask'),
+    btnGameOverRestart: document.getElementById('btn-game-over-restart'),
+    btnGameOverMenu: document.getElementById('btn-game-over-menu'),
     winStars: document.getElementById('win-stars'),
     winKicker: document.getElementById('win-kicker'),
     winTitle: document.getElementById('win-title'),
@@ -1127,6 +1140,7 @@
     winTime: document.getElementById('win-time'),
     winNote: document.getElementById('win-note'),
     btnWinReplay: document.getElementById('btn-win-replay'),
+    btnWinMenu: document.getElementById('btn-win-menu'),
     btnWinNext: document.getElementById('btn-win-next'),
 
     modalLevels: document.getElementById('modal-levels'),
@@ -1200,6 +1214,7 @@
     usedExtraFlask: false,
     hintPair: null,
     solved: false,
+    gameOver: false,
     menuOpen: true,
     sessionStartTime: Date.now(),
     sessionMoves: 0,
@@ -1264,13 +1279,21 @@
 
   function showMainMenu() {
     state.menuOpen = true;
+    state.gameOver = false;
     updateMenuSummary();
     els.modalWin.hidden = true;
+    els.modalGameOver.hidden = true;
     els.modalLevels.hidden = true;
     els.modalExit.hidden = true;
     if (els.modalDistiller) els.modalDistiller.hidden = true;
     els.mainMenu.classList.remove('is-hidden');
     els.appShell.classList.add('is-hidden-behind-menu');
+  }
+
+  function returnToMainMenu() {
+    state.menuOpen = true;
+    restartLevel();
+    showMainMenu();
   }
 
   function startGameFromMenu() {
@@ -1286,6 +1309,7 @@
       fx.resize();
       renderBoard();
       updateHUD();
+      updateDeadlockState();
     });
   }
 
@@ -1480,12 +1504,14 @@
     state.usedExtraFlask = false;
     state.hintPair = null;
     state.solved = false;
+    state.gameOver = false;
     if (els.targetRackMessage) els.targetRackMessage.textContent = PHASE_9_MESSAGES[0];
     state.startTime = Date.now();
     state.lastPouredMeta = null;
     state.lastRevealedMeta = null;
     fx.clearHintArc();
     els.modalWin.hidden = true;
+    els.modalGameOver.hidden = true;
     els.deadlockBar.hidden = true;
     renderBoard(true);
     updateHUD();
@@ -1958,6 +1984,28 @@
       cleanRunBonus;
   }
 
+  function dismissGameOver() {
+    state.gameOver = false;
+    els.modalGameOver.hidden = true;
+  }
+
+  function showGameOver() {
+    if (state.solved || state.gameOver) return;
+    state.gameOver = true;
+    els.deadlockBar.hidden = true;
+    els.modalGameOver.hidden = false;
+    updateHUD();
+  }
+
+  function updateDeadlockState() {
+    if (getLegalMoves(state.vessels).length === 0) {
+      showGameOver();
+    } else {
+      els.deadlockBar.hidden = true;
+      if (state.gameOver) dismissGameOver();
+    }
+  }
+
   function updateHUD() {
     if (state.pendingMixContaminated || state.vessels.some(hasContaminatedLiquid)) {
       state.contaminationFree = false;
@@ -2005,6 +2053,12 @@
     els.flaskBadge.textContent = String(state.extraFlasksLeft);
     els.btnDeadlockFlask.disabled = state.extraFlasksLeft <= 0;
     els.btnDeadlockUndo.disabled = state.history.length === 0;
+    els.btnGameOverFlask.disabled = state.extraFlasksLeft <= 0;
+    els.btnGameOverUndo.disabled = state.history.length === 0;
+    els.gameOverMessage.textContent =
+      state.history.length > 0 || state.extraFlasksLeft > 0
+        ? 'No valid transfers remain. Undo a move or add a flask to continue, or restart the level.'
+        : 'No valid transfers remain and no recovery options are available. Restart the level or return to the main menu.';
     updatePrimaryReservoirsUI();
   }
 
@@ -2568,7 +2622,7 @@
       setTimeout(handleWin, 420);
       return;
     }
-    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    updateDeadlockState();
     updateHUD();
   }
 
@@ -2759,7 +2813,7 @@
       return;
     }
 
-    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    updateDeadlockState();
     updateHUD();
   }
 
@@ -3138,17 +3192,12 @@
       return;
     }
 
-    const movesLeft = getLegalMoves(state.vessels);
-    if (movesLeft.length === 0) {
-      els.deadlockBar.hidden = false;
-    } else {
-      els.deadlockBar.hidden = true;
-    }
-
+    updateDeadlockState();
     updateHUD();
   }
 
   function undoMove() {
+    if (state.gameOver) dismissGameOver();
     if (state.history.length === 0 || state.solved) return;
     const prev = state.history.pop();
     state.vessels = prev.vessels;
@@ -3166,13 +3215,14 @@
     state.selectedPrimary = null;
     state.hintPair = null;
     fx.clearHintArc();
-    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    updateDeadlockState();
     sound.undo();
     renderBoard();
     updateHUD();
   }
 
   function addExtraFlask() {
+    if (state.gameOver) dismissGameOver();
     if (state.extraFlasksLeft <= 0 || state.solved) return;
     state.history.push({
       vessels: cloneVessels(state.vessels),
@@ -3188,10 +3238,10 @@
     state.usedExtraFlask = true;
     state.hintPair = null;
     fx.clearHintArc();
-    els.deadlockBar.hidden = true;
     sound.addFlask();
     showToast('Added reserve flask (+1)');
     renderBoard();
+    updateDeadlockState();
     updateHUD();
   }
 
@@ -3219,7 +3269,7 @@
     }
     const legal = getLegalMoves(state.vessels);
     if (legal.length === 0) {
-      els.deadlockBar.hidden = false;
+      showGameOver();
       showToast('No legal moves — try Undo or +Flask');
       return;
     }
@@ -3286,8 +3336,8 @@
     });
 
     els.winKicker.textContent = state.mode === 'campaign'
-      ? `Level ${state.levelIndex + 1} · ${state.levelName}`
-      : `Endless Lab · ${state.levelName}`;
+      ? `Victory · Level ${state.levelIndex + 1} · ${state.levelName}`
+      : `Victory · Endless Lab · ${state.levelName}`;
     els.winTitle.textContent = earned === 3 ? 'Pure Harmony!' : earned === 2 ? 'Cleanly Distilled!' : 'Reservoirs Sealed!';
     els.winScore.textContent = calculateScore().toLocaleString();
     els.winMoves.textContent = String(state.moves);
@@ -3873,8 +3923,13 @@
     els.btnDeadlockUndo.addEventListener('click', undoMove);
     els.btnDeadlockFlask.addEventListener('click', addExtraFlask);
     els.btnDeadlockRestart.addEventListener('click', restartLevel);
+    els.btnGameOverUndo.addEventListener('click', undoMove);
+    els.btnGameOverFlask.addEventListener('click', addExtraFlask);
+    els.btnGameOverRestart.addEventListener('click', restartLevel);
+    els.btnGameOverMenu.addEventListener('click', returnToMainMenu);
 
     els.btnWinReplay.addEventListener('click', restartLevel);
+    els.btnWinMenu.addEventListener('click', returnToMainMenu);
     els.btnWinNext.addEventListener('click', () => {
       if (state.mode === 'random') {
         loadRandomLevel(state.randomDiff);
@@ -3914,7 +3969,7 @@
         }
         return;
       }
-      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden || !els.modalMixer.hidden || !els.modalDistiller.hidden;
+      const anyModalOpen = !els.modalWin.hidden || !els.modalGameOver.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden || !els.modalMixer.hidden || !els.modalDistiller.hidden;
       if (state.menuOpen) {
         if (!anyModalOpen) {
           if (e.key === 'Enter') startGameFromMenu();
