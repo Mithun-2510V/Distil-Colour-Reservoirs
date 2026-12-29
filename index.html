@@ -444,50 +444,151 @@
     </div>
   </div>
 
-  <!-- How To Play Modal -->
-  <div class="modal-backdrop" id="modal-help" hidden>
-    <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
-      <div class="modal-head">
-        <h2 class="modal-title" id="help-title">How to Distil</h2>
-        <button class="icon-btn close-btn" id="btn-close-help" type="button" aria-label="Close">
+  <!-- Full-Featured Visual Instruction Screen -->
+  <div class="modal-backdrop instructions-backdrop" id="modal-help" hidden>
+    <div class="modal-card instructions-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="instructions-head">
+        <div>
+          <span class="instructions-kicker">How to Play</span>
+          <h2 class="modal-title instructions-title" id="help-title">Master the Reservoirs</h2>
+          <p class="instructions-sub">Read colour clues, unite exact pure mixtures, and seal every target reservoir.</p>
+        </div>
+        <button class="icon-btn close-btn" id="btn-close-help" type="button" aria-label="Close instructions">
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
         </button>
       </div>
 
-      <div class="help-steps">
-        <div class="help-step">
-          <div class="help-icon c1">1</div>
-          <div>
-            <strong>Tap to Lift & Pour</strong>
-            <p>Select any reservoir, then tap another to pour the top matching colour layer.</p>
+      <div class="instructions-body">
+        <div class="guide-grid">
+          <!-- Step 1: Combine Colour Clues -->
+          <article class="guide-card guide-c1">
+            <div class="guide-diagram" aria-hidden="true">
+              <div class="mini-pair">
+                <div class="mini-tube">
+                  <div class="mini-layer" style="--mc1:#7dd3fc;--mc2:#0ea5e9;"></div>
+                  <div class="mini-layer mini-frosted">?</div>
+                  <div class="mini-layer mini-lifted" style="--mc1:#ff7b93;--mc2:#f43f5e;"></div>
+                </div>
+                <div class="mini-flow-arrow">
+                  <svg viewBox="0 0 28 20" fill="none">
+                    <path d="M3 10h20m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="mini-tube">
+                  <div class="mini-layer" style="--mc1:#7dd3fc;--mc2:#0ea5e9;"></div>
+                  <div class="mini-layer mini-reveal" style="--mc1:#c4b5fd;--mc2:#8b5cf6;"></div>
+                </div>
+              </div>
+              <div class="mini-pill-row">
+                <span class="mini-tag"><strong>?</strong> Reveal</span>
+                <span class="mini-tag"><strong>2</strong> Buffer</span>
+              </div>
+            </div>
+            <div class="guide-step-head">
+              <span class="help-icon c1">1</span>
+              <h3>Combine Colour Clues</h3>
+            </div>
+            <p>
+              Scan the visible top layers first. Pour upper colours aside to uncover hidden frosted <strong>?</strong> clues beneath, temporarily park extras in half-height <strong>Condensers (2)</strong>, and toggle <strong>Symbols</strong> for instant visual clues.
+            </p>
+          </article>
+
+          <!-- Step 2: Create Exact Colour Mixtures -->
+          <article class="guide-card guide-c2">
+            <div class="guide-diagram" aria-hidden="true">
+              <div class="mini-compare">
+                <div class="mini-check-box is-ok">
+                  <div class="mini-tube mini-sm">
+                    <div class="mini-layer" style="--mc1:#7dd3fc;--mc2:#0ea5e9;"></div>
+                    <div class="mini-layer mini-drop-in" style="--mc1:#7dd3fc;--mc2:#0ea5e9;"></div>
+                  </div>
+                  <span class="mini-status ok">✓ Exact</span>
+                </div>
+                <div class="mini-check-box is-no">
+                  <div class="mini-tube mini-sm">
+                    <div class="mini-layer" style="--mc1:#fde047;--mc2:#f59e0b;"></div>
+                    <div class="mini-layer mini-mismatch" style="--mc1:#ff7b93;--mc2:#f43f5e;"></div>
+                  </div>
+                  <span class="mini-status no">✕ Blocked</span>
+                </div>
+              </div>
+              <div class="mini-pill-row">
+                <span class="mini-tag">Same Hue</span>
+                <span class="mini-tag">or Empty</span>
+              </div>
+            </div>
+            <div class="guide-step-head">
+              <span class="help-icon c2">2</span>
+              <h3>Create Exact Colour Mixtures</h3>
+            </div>
+            <p>
+              Pour a top colour <strong>only onto the exact same colour</strong> or into an empty vessel with free space. Contiguous matching units flow together automatically so every layer merges into a pure, unmixed colour blend.
+            </p>
+          </article>
+
+          <!-- Step 3: Fill Target Reservoirs -->
+          <article class="guide-card guide-c3">
+            <div class="guide-diagram" aria-hidden="true">
+              <div class="mini-target-wrap">
+                <div class="mini-stopper"></div>
+                <div class="mini-seal-badge">✓</div>
+                <div class="mini-tube mini-sealed">
+                  <div class="mini-layer" style="--mc1:#6ee7b7;--mc2:#10b981;"></div>
+                  <div class="mini-layer" style="--mc1:#6ee7b7;--mc2:#10b981;"></div>
+                  <div class="mini-layer" style="--mc1:#6ee7b7;--mc2:#10b981;"></div>
+                  <div class="mini-layer mini-glow-top" style="--mc1:#6ee7b7;--mc2:#10b981;"></div>
+                </div>
+              </div>
+              <div class="mini-pill-row">
+                <span class="mini-tag is-emerald">4/4 Distilled</span>
+                <span class="mini-tag is-gold">★ Par Goal</span>
+              </div>
+            </div>
+            <div class="guide-step-head">
+              <span class="help-icon c3">3</span>
+              <h3>Fill Target Reservoirs</h3>
+            </div>
+            <p>
+              Fill each standard <strong>4-slot</strong> target reservoir with <strong>4 matching units</strong> to distil and seal it with a crystalline stopper. Seal every colour reservoir to clear the level — finish at or under <strong>Par</strong> for 3 stars.
+            </p>
+          </article>
+        </div>
+
+        <div class="tips-strip">
+          <div class="tip-item">
+            <span class="tip-dot t-amber"></span>
+            <span><strong>Hint (H)</strong> draws a live path for the next best move</span>
+          </div>
+          <div class="tip-item">
+            <span class="tip-dot t-sky"></span>
+            <span><strong>+Flask</strong> adds 1 empty reserve vessel if you get stuck</span>
+          </div>
+          <div class="tip-item">
+            <span class="tip-dot t-emerald"></span>
+            <span><strong>Undo (Z)</strong> rewinds any move cleanly</span>
           </div>
         </div>
-        <div class="help-step">
-          <div class="help-icon c2">2</div>
-          <div>
-            <strong>Match Colours or Empty Space</strong>
-            <p>Liquid pours only onto the same colour or into an empty vessel with room.</p>
-          </div>
-        </div>
-        <div class="help-step">
-          <div class="help-icon c3">3</div>
-          <div>
-            <strong>Distil Pure 4/4 Reservoirs</strong>
-            <p>Fill a standard vessel with 4 matching units to seal it. Half-height <strong>Condensers (2)</strong> hold temporary buffers, and frosted <strong>?</strong> layers reveal once uncovered.</p>
-          </div>
+
+        <div class="shortcut-row instructions-shortcuts">
+          <span><kbd>Click / Tap</kbd> Lift &amp; Pour</span>
+          <span><kbd>Z</kbd> Undo</span>
+          <span><kbd>H</kbd> Hint</span>
+          <span><kbd>R</kbd> Restart</span>
+          <span><kbd>1</kbd>–<kbd>9</kbd> Vessels</span>
         </div>
       </div>
 
-      <div class="shortcut-row">
-        <span><kbd>Z</kbd> Undo</span>
-        <span><kbd>H</kbd> Hint</span>
-        <span><kbd>R</kbd> Restart</span>
-        <span><kbd>1</kbd>–<kbd>9</kbd> Vessels</span>
+      <div class="instructions-footer">
+        <button class="btn-secondary" id="btn-help-back" type="button">Back</button>
+        <button class="btn-primary instructions-start-btn" id="btn-close-help-cta" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M8 5.5v13l11-6.5L8 5.5Z" fill="currentColor" />
+          </svg>
+          <span id="help-start-label">Start Game</span>
+        </button>
       </div>
-
-      <button class="btn-primary full-width" id="btn-close-help-cta" type="button">Got It</button>
     </div>
   </div>
 

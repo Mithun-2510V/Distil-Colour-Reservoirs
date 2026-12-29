@@ -913,7 +913,9 @@
 
     modalHelp: document.getElementById('modal-help'),
     btnCloseHelp: document.getElementById('btn-close-help'),
+    btnHelpBack: document.getElementById('btn-help-back'),
     btnCloseHelpCta: document.getElementById('btn-close-help-cta'),
+    helpStartLabel: document.getElementById('help-start-label'),
 
     modalExit: document.getElementById('modal-exit'),
     exitDistilled: document.getElementById('exit-distilled'),
@@ -1028,6 +1030,17 @@
       renderBoard();
       updateHUD();
     });
+  }
+
+  function openInstructions() {
+    if (els.helpStartLabel) {
+      els.helpStartLabel.textContent = state.menuOpen ? 'Start Game' : 'Resume Game';
+    }
+    if (els.btnHelpBack) {
+      els.btnHelpBack.textContent = state.menuOpen ? 'Back to Menu' : 'Close';
+    }
+    els.modalHelp.hidden = false;
+    sound.select();
   }
 
   function openExitModal() {
@@ -1786,10 +1799,7 @@
 
     // Main Menu Controls
     els.menuBtnPlay.addEventListener('click', startGameFromMenu);
-    els.menuBtnInstructions.addEventListener('click', () => {
-      sound.select();
-      els.modalHelp.hidden = false;
-    });
+    els.menuBtnInstructions.addEventListener('click', openInstructions);
     els.menuBtnExit.addEventListener('click', openExitModal);
 
     els.btnExitReturn.addEventListener('click', () => {
@@ -1847,9 +1857,17 @@
       });
     });
 
-    els.btnHelp.addEventListener('click', () => (els.modalHelp.hidden = false));
+    els.btnHelp.addEventListener('click', openInstructions);
     els.btnCloseHelp.addEventListener('click', () => (els.modalHelp.hidden = true));
-    els.btnCloseHelpCta.addEventListener('click', () => (els.modalHelp.hidden = true));
+    els.btnHelpBack.addEventListener('click', () => (els.modalHelp.hidden = true));
+    els.btnCloseHelpCta.addEventListener('click', () => {
+      els.modalHelp.hidden = true;
+      if (state.menuOpen) {
+        startGameFromMenu();
+      } else {
+        sound.select();
+      }
+    });
     els.modalHelp.addEventListener('click', (e) => {
       if (e.target === els.modalHelp) els.modalHelp.hidden = true;
     });
@@ -1901,7 +1919,7 @@
       if (state.menuOpen) {
         if (!anyModalOpen) {
           if (e.key === 'Enter') startGameFromMenu();
-          else if (e.key.toLowerCase() === 'i') els.modalHelp.hidden = false;
+          else if (e.key.toLowerCase() === 'i') openInstructions();
         }
         return;
       }
