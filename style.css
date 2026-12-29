@@ -474,6 +474,138 @@ html[data-theme="dark"] .stat-value strong {
   box-shadow: 0 0 8px var(--seg-glow, transparent);
 }
 
+.target-rack {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+
+.target-rack-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+
+.target-rack-copy {
+  min-width: 0;
+}
+
+.target-rack-title {
+  margin: 0;
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.target-rack-message {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.target-rack-progress {
+  flex: 0 0 auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: var(--ink-secondary);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.target-reservoir-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 1px 0 2px;
+}
+
+.target-reservoir {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 0 118px;
+  min-width: 118px;
+  max-width: 180px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg-surface-strong);
+  color: var(--ink-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.target-reservoir.is-complete {
+  border-color: var(--target-colour);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--target-colour) 22%, transparent);
+}
+
+.target-colour-indicator {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 32px;
+  flex: 0 0 auto;
+  border: 1.5px solid color-mix(in srgb, var(--target-colour) 62%, var(--border-strong));
+  border-radius: 8px 8px 10px 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--target-colour) 78%, white), var(--target-colour));
+  color: #fff;
+}
+
+.target-colour-indicator svg {
+  width: 15px;
+  height: 15px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
+}
+
+.target-reservoir-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.target-reservoir-name {
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-size: 0.72rem;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target-reservoir-quantity {
+  color: var(--ink-secondary);
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+
+.target-reservoir-status {
+  align-self: flex-start;
+  border-radius: 999px;
+  padding: 2px 5px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--ink-muted);
+  font-size: 0.55rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.target-reservoir.is-complete .target-reservoir-status {
+  background: color-mix(in srgb, var(--target-colour) 16%, transparent);
+  color: var(--target-colour);
+}
+
 /* ==========================================================================
    Hero Center Stage & Vessels
    ========================================================================== */
@@ -1659,6 +1791,21 @@ html[data-theme="dark"] .win-kicker {
     gap: 8px;
   }
 
+  .target-rack {
+    padding: 7px 8px;
+    border-radius: 13px;
+  }
+
+  .target-reservoir-list {
+    gap: 5px;
+  }
+
+  .target-reservoir {
+    flex-basis: 110px;
+    min-width: 110px;
+    padding: 5px 6px;
+  }
+
   .stat-par {
     display: none;
   }
@@ -1697,6 +1844,9 @@ html[data-theme="dark"] .win-kicker {
   .top-bar { min-height: 40px; }
   .brand-subtitle { display: none; }
   .status-strip { padding: 4px 12px; }
+  .target-rack { padding: 5px 8px; }
+  .target-rack-heading { margin-bottom: 4px; }
+  .target-reservoir { padding: 3px 6px; }
   .dock-btn { height: 42px; flex-direction: row; gap: 6px; min-width: 82px; }
   .flask-badge { top: 2px; right: 4px; }
   .shortcut-row { display: none; }

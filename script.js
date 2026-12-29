@@ -110,6 +110,14 @@
     }
   };
 
+  const PHASE_9_MESSAGES = [
+    'Phase 9: Match each target colour.',
+    'Each target needs the shown quantity.',
+    'Only exact-colour reservoirs count.',
+    'Target sealed! Complete the remaining colours.',
+    'All target reservoirs filled!'
+  ];
+
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
 
@@ -937,6 +945,9 @@
     progressTrack: document.getElementById('progress-track'),
     progressSegments: document.getElementById('progress-segments'),
     flaskBadge: document.getElementById('flask-badge'),
+    targetRackMessage: document.getElementById('target-rack-message'),
+    targetRackProgress: document.getElementById('target-rack-progress'),
+    targetReservoirList: document.getElementById('target-reservoir-list'),
 
     btnLevels: document.getElementById('btn-levels'),
     btnPatterns: document.getElementById('btn-patterns'),
@@ -1282,6 +1293,7 @@
     state.usedExtraFlask = false;
     state.hintPair = null;
     state.solved = false;
+    if (els.targetRackMessage) els.targetRackMessage.textContent = PHASE_9_MESSAGES[0];
     state.startTime = Date.now();
     state.lastPouredMeta = null;
     state.lastRevealedMeta = null;
@@ -1616,6 +1628,7 @@
       els.progressSegments.appendChild(seg);
     }
 
+    updateTargetReservoirsUI();
     els.btnUndo.disabled = state.history.length === 0 || state.solved;
     els.btnHint.disabled = state.solved;
     els.btnAddFlask.disabled = state.extraFlasksLeft <= 0 || state.solved;
@@ -1623,6 +1636,79 @@
     els.btnDeadlockFlask.disabled = state.extraFlasksLeft <= 0;
     els.btnDeadlockUndo.disabled = state.history.length === 0;
     updatePrimaryReservoirsUI();
+  }
+
+  function updateTargetReservoirsUI() {
+    if (!els.targetReservoirList) return;
+
+    const requiredByColour = new Map();
+    state.initialVessels.forEach((vessel) => {
+      vessel.layers.forEach((layer) => {
+        requiredByColour.set(layer.color, (requiredByColour.get(layer.color) || 0) + 1);
+      });
+    });
+
+    const targets = Array.from(requiredByColour.entries());
+    const sealedByColour = new Map();
+    state.vessels.forEach((vessel) => {
+      if (!isVesselDistilled(vessel)) return;
+      const colourKey = vessel.layers[0].color;
+      sealedByColour.set(colourKey, (sealedByColour.get(colourKey) || 0) + vessel.layers.length);
+    });
+
+    let completedTargets = 0;
+    els.targetReservoirList.innerHTML = '';
+    targets.forEach(([colourKey, required]) => {
+      const colour = COLOURS[colourKey];
+      const sealed = Math.min(required, sealedByColour.get(colourKey) || 0);
+      const isComplete = sealed === required;
+      if (isComplete) completedTargets++;
+
+      const card = document.createElement('div');
+      card.className = 'target-reservoir';
+      if (isComplete) card.classList.add('is-complete');
+      card.setAttribute('role', 'listitem');
+      card.setAttribute(
+        'aria-label',
+        `${getMixDisplayName(colourKey)} target: ${sealed} of ${required} units sealed${isComplete ? ', complete' : ''}`
+      );
+      card.style.setProperty('--target-colour', colour.mid);
+
+      const indicator = document.createElement('span');
+      indicator.className = 'target-colour-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      glyph.setAttribute('viewBox', '0 0 24 24');
+      glyph.innerHTML = colour.svg;
+      indicator.appendChild(glyph);
+
+      const details = document.createElement('span');
+      details.className = 'target-reservoir-details';
+      const name = document.createElement('strong');
+      name.className = 'target-reservoir-name';
+      name.textContent = getMixDisplayName(colourKey);
+      const quantity = document.createElement('span');
+      quantity.className = 'target-reservoir-quantity mono';
+      quantity.textContent = `${sealed} / ${required} units`;
+      details.append(name, quantity);
+
+      const status = document.createElement('span');
+      status.className = 'target-reservoir-status';
+      status.textContent = isComplete ? 'Sealed' : 'Target';
+      card.append(indicator, details, status);
+      els.targetReservoirList.appendChild(card);
+    });
+
+    els.targetRackProgress.textContent = `${completedTargets} / ${targets.length} sealed`;
+    if (completedTargets === targets.length && targets.length > 0) {
+      els.targetRackMessage.textContent = PHASE_9_MESSAGES[4];
+    } else if (completedTargets > 0) {
+      els.targetRackMessage.textContent = PHASE_9_MESSAGES[3];
+    } else if (state.moves > 0) {
+      els.targetRackMessage.textContent = PHASE_9_MESSAGES[2];
+    } else {
+      els.targetRackMessage.textContent = PHASE_9_MESSAGES[0];
+    }
   }
 
   const PRIMARY_META = {
@@ -1925,6 +2011,7 @@
       return;
     }
 
+    if (els.targetRackMessage) els.targetRackMessage.textContent = PHASE_9_MESSAGES[1];
     if (state.selectedPrimary === key) {
       state.selectedPrimary = null;
       sound.deselect();
