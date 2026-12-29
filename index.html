@@ -812,7 +812,7 @@
         <div>
           <span class="instructions-kicker">Mixing System</span>
           <h2 class="modal-title" id="mixer-title">Colour Mixer Lab</h2>
-          <p class="modal-sub">Combine two or more colours to create a new blend.</p>
+          <p class="modal-sub">Mix only a colour required by the target rack, then fill its exact quantity.</p>
         </div>
         <button class="icon-btn close-btn" id="btn-close-mixer" type="button" aria-label="Close mixer">
           <svg viewBox="0 0 24 24" fill="none">
@@ -851,6 +851,7 @@
                 <div class="m-wave"></div>
               </div>
             </div>
+            <div class="mixer-feedback" id="mixer-feedback" role="status" aria-live="polite"></div>
           </div>
           <div class="mixer-result-info">
             <span class="mixer-result-kicker">Resulting Colour</span>

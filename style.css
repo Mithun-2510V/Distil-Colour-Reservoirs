@@ -4005,6 +4005,32 @@ html[data-theme="dark"] .lab-bench-surface {
   color: var(--ink-secondary);
 }
 
+.mixer-feedback {
+  min-height: 18px;
+  margin-top: 10px;
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.mixer-feedback.is-good {
+  color: #059669;
+}
+
+.mixer-feedback.is-bad {
+  color: #e11d48;
+}
+
+html[data-theme="dark"] .mixer-feedback.is-good {
+  color: #34d399;
+}
+
+html[data-theme="dark"] .mixer-feedback.is-bad {
+  color: #fb7185;
+}
+
 /* Recipe Quick Pills */
 .mixer-recipes {
   display: grid;

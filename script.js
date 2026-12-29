@@ -124,6 +124,13 @@
     'Release over a valid container to transfer.',
     'Colour transferred — keep mixing!'
   ];
+  const PHASE_11_MESSAGES = [
+    'Phase 11: Match a blend to a target.',
+    'Correct mixture. One unit is ready.',
+    'Wrong colour combination — choose a target blend.',
+    'Fill exactly the required units to seal.',
+    'Target matched! Mixture accepted.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -990,6 +997,7 @@
     mixStockBlue: document.getElementById('mix-stock-blue'),
     mixStockYellow: document.getElementById('mix-stock-yellow'),
     mixerFormula: document.getElementById('mixer-formula'),
+    mixerFeedback: document.getElementById('mixer-feedback'),
     mixerResultVessel: document.getElementById('mixer-result-vessel'),
     mixerResultLiquid: document.getElementById('mixer-result-liquid'),
     mixerResultName: document.getElementById('mixer-result-name'),
@@ -1649,26 +1657,14 @@
   function updateTargetReservoirsUI() {
     if (!els.targetReservoirList) return;
 
-    const requiredByColour = new Map();
-    state.initialVessels.forEach((vessel) => {
-      vessel.layers.forEach((layer) => {
-        requiredByColour.set(layer.color, (requiredByColour.get(layer.color) || 0) + 1);
-      });
-    });
-
+    const requiredByColour = getTargetRequirements();
     const targets = Array.from(requiredByColour.entries());
-    const sealedByColour = new Map();
-    state.vessels.forEach((vessel) => {
-      if (!isVesselDistilled(vessel)) return;
-      const colourKey = vessel.layers[0].color;
-      sealedByColour.set(colourKey, (sealedByColour.get(colourKey) || 0) + vessel.layers.length);
-    });
 
     let completedTargets = 0;
     els.targetReservoirList.innerHTML = '';
     targets.forEach(([colourKey, required]) => {
       const colour = COLOURS[colourKey];
-      const sealed = Math.min(required, sealedByColour.get(colourKey) || 0);
+      const sealed = Math.min(required, getSealedTargetUnits(colourKey));
       const isComplete = sealed === required;
       if (isComplete) completedTargets++;
 
@@ -1708,15 +1704,67 @@
     });
 
     els.targetRackProgress.textContent = `${completedTargets} / ${targets.length} sealed`;
-    if (completedTargets === targets.length && targets.length > 0) {
-      els.targetRackMessage.textContent = PHASE_9_MESSAGES[4];
-    } else if (completedTargets > 0) {
-      els.targetRackMessage.textContent = PHASE_9_MESSAGES[3];
+    if (completedTargets > 0) {
+      els.targetRackMessage.textContent = PHASE_11_MESSAGES[4];
     } else if (state.moves > 0) {
       els.targetRackMessage.textContent = PHASE_9_MESSAGES[2];
     } else {
       els.targetRackMessage.textContent = PHASE_9_MESSAGES[0];
     }
+  }
+
+  function getTargetRequirements() {
+    const requiredByColour = new Map();
+    state.initialVessels.forEach((vessel) => {
+      vessel.layers.forEach((layer) => {
+        requiredByColour.set(layer.color, (requiredByColour.get(layer.color) || 0) + 1);
+      });
+    });
+    return requiredByColour;
+  }
+
+  function getSealedTargetUnits(colourKey) {
+    return state.vessels.reduce((total, vessel) => (
+      isVesselDistilled(vessel) && vessel.layers[0].color === colourKey
+        ? total + vessel.layers.length
+        : total
+    ), 0);
+  }
+
+  function canCompleteTargetColour(colourKey) {
+    const required = getTargetRequirements().get(colourKey) || 0;
+    return required > 0 && getSealedTargetUnits(colourKey) + 4 <= required;
+  }
+
+  function isAvailableTargetColour(colourKey) {
+    const required = getTargetRequirements().get(colourKey) || 0;
+    return required > 0 && getSealedTargetUnits(colourKey) < required;
+  }
+
+  function getTargetColourError(colourKey) {
+    return (getTargetRequirements().get(colourKey) || 0) > 0
+      ? 'That target already has its required quantity.'
+      : PHASE_11_MESSAGES[2];
+  }
+
+  function isTargetStateSolved() {
+    if (!isStateSolved(state.vessels)) return false;
+    const requirements = getTargetRequirements();
+    let sealedUnits = 0;
+
+    for (const vessel of state.vessels) {
+      if (vessel.layers.length === 0) continue;
+      const colourKey = vessel.layers[0].color;
+      if (!requirements.has(colourKey)) return false;
+      sealedUnits += vessel.layers.length;
+    }
+
+    let requiredUnits = 0;
+    for (const [colourKey, required] of requirements) {
+      if (getSealedTargetUnits(colourKey) !== required) return false;
+      requiredUnits += required;
+    }
+    return sealedUnits === requiredUnits;
   }
 
   const PRIMARY_META = {
@@ -1798,6 +1846,11 @@
 
     const picks = state.mixerPicks;
     const resultKey = picks.length >= 2 ? resolveMixedColourKey(picks) : null;
+    const validation = validateMixerRecipe(picks, resultKey);
+    if (els.mixerFeedback) {
+      els.mixerFeedback.textContent = validation.message;
+      els.mixerFeedback.className = `mixer-feedback${validation.feedbackClass ? ` ${validation.feedbackClass}` : ''}`;
+    }
 
     if (els.mixerFormula) {
       if (picks.length === 0) {
@@ -1823,7 +1876,7 @@
       els.mixerResultName.textContent = name;
       els.mixerResultName.style.color = mc.accent;
       els.mixerResultHex.textContent = `${mc.mid.toUpperCase()} · ${picks.length} colours blended`;
-      els.btnMixerUse.disabled = false;
+      els.btnMixerUse.disabled = !validation.valid;
       els.btnMixerUse.textContent = `Use ${name}`;
     } else if (picks.length === 1) {
       const mc = COLOURS[PRIMARY_META[picks[0]].colourKey];
@@ -1848,6 +1901,56 @@
       els.btnMixerUse.disabled = true;
       els.btnMixerUse.textContent = 'Use Mixed Colour';
     }
+  }
+
+  function validateMixerRecipe(picks, resultKey) {
+    if (!resultKey) {
+      return {
+        valid: false,
+        message: picks.length ? 'Add another colour to check the mixture.' : PHASE_11_MESSAGES[0],
+        feedbackClass: ''
+      };
+    }
+
+    const requiredUnits = getTargetRequirements().get(resultKey) || 0;
+    const expectedRecipe = PRIMARY_COMPONENTS[resultKey] || [];
+    const exactRecipe = picks.length === expectedRecipe.length &&
+      expectedRecipe.every((key) => picks.includes(key));
+
+    if (!requiredUnits || !exactRecipe) {
+      return { valid: false, message: PHASE_11_MESSAGES[2], feedbackClass: 'is-bad' };
+    }
+    if (!isAvailableTargetColour(resultKey)) {
+      return {
+        valid: false,
+        message: 'That target already has its required quantity.',
+        feedbackClass: 'is-bad',
+        requiredUnits
+      };
+    }
+    if (state.pendingMixColor) {
+      return {
+        valid: false,
+        message: 'Place the prepared colour unit before mixing again.',
+        feedbackClass: 'is-bad',
+        requiredUnits
+      };
+    }
+    if (!picks.every((key) => (state.primaryStock[key] || 0) > 0)) {
+      return {
+        valid: false,
+        message: 'Not enough primary colour units for this mixture.',
+        feedbackClass: 'is-bad',
+        requiredUnits
+      };
+    }
+
+    return {
+      valid: true,
+      message: `${PHASE_11_MESSAGES[1]} ${PHASE_11_MESSAGES[3]} Target: ${requiredUnits} units.`,
+      feedbackClass: 'is-good',
+      requiredUnits
+    };
   }
 
   function openMixerModal() {
@@ -1885,13 +1988,16 @@
   }
 
   function commitMixedColour() {
-    if (state.mixerPicks.length < 2) return;
-    const resultKey = resolveMixedColourKey(state.mixerPicks);
-    if (!resultKey) return;
-    const canAfford = state.mixerPicks.every((k) => (state.primaryStock[k] || 0) > 0);
-    if (!canAfford) {
+    const resultKey = state.mixerPicks.length >= 2
+      ? resolveMixedColourKey(state.mixerPicks)
+      : null;
+    const validation = validateMixerRecipe(state.mixerPicks, resultKey);
+    if (!validation.valid || !resultKey) {
+      if (els.mixerFeedback) {
+        els.mixerFeedback.textContent = validation.message;
+        els.mixerFeedback.className = 'mixer-feedback is-bad';
+      }
       sound.invalid();
-      showToast('Not enough colour stock to mix');
       return;
     }
 
@@ -1914,7 +2020,7 @@
     els.modalMixer.hidden = true;
     sound.reveal();
     updateHUD();
-    showToast(`Mixed ${getMixDisplayName(resultKey)}! Tap any vessel to pour`);
+    showToast(`${getMixDisplayName(resultKey)} unit ready — target requires ${validation.requiredUnits}`);
   }
 
   function dispensePendingMixToVessel(toIdx) {
@@ -1927,11 +2033,34 @@
       showToast('That vessel is already sealed');
       return;
     }
+    if (!isAvailableTargetColour(colourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(colourKey));
+      return;
+    }
 
     const topLayer = to.layers.length > 0 ? to.layers[to.layers.length - 1] : null;
     const canMixIntoTop = topLayer && !topLayer.hidden && topLayer.color !== colourKey;
     const mixedKey = canMixIntoTop ? mixColourKeys(topLayer.color, colourKey) : null;
     const shouldBlendInPlace = !!(mixedKey && mixedKey !== topLayer.color);
+    const resultingColourKey = shouldBlendInPlace ? mixedKey : colourKey;
+    if (shouldBlendInPlace && !isAvailableTargetColour(resultingColourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(resultingColourKey));
+      return;
+    }
+
+    const willCompleteTarget = shouldBlendInPlace
+      ? to.layers.length === 4 && to.layers.slice(0, -1).every((layer) => !layer.hidden && layer.color === resultingColourKey)
+      : to.layers.length + 1 === 4 && to.layers.every((layer) => !layer.hidden && layer.color === colourKey);
+    if (willCompleteTarget && !canCompleteTargetColour(resultingColourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(resultingColourKey));
+      return;
+    }
 
     if (!shouldBlendInPlace && to.layers.length >= to.cap) {
       sound.invalid();
@@ -1990,7 +2119,7 @@
       setTimeout(() => sound.distil(), 120);
     }
 
-    if (isStateSolved(state.vessels)) {
+    if (isTargetStateSolved()) {
       state.solved = true;
       els.deadlockBar.hidden = true;
       updateHUD();
@@ -2056,6 +2185,23 @@
     const canBlend = topLayer && !topLayer.hidden && topLayer.color !== meta.colourKey;
     const blendedKey = canBlend ? mixColourKeys(topLayer.color, meta.colourKey) : null;
     const shouldMix = !!(blendedKey && blendedKey !== topLayer.color);
+    const resultingColourKey = shouldMix ? blendedKey : meta.colourKey;
+    if (!isAvailableTargetColour(resultingColourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(resultingColourKey));
+      return;
+    }
+
+    const willCompleteTarget = shouldMix
+      ? to.layers.length === 4 && to.layers.slice(0, -1).every((layer) => !layer.hidden && layer.color === resultingColourKey)
+      : to.layers.length + 1 === 4 && to.layers.every((layer) => !layer.hidden && layer.color === meta.colourKey);
+    if (willCompleteTarget && !canCompleteTargetColour(resultingColourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(resultingColourKey));
+      return;
+    }
 
     if (!shouldMix && to.layers.length >= to.cap) {
       sound.invalid();
@@ -2132,7 +2278,7 @@
       showToast(toastMsg);
     }
 
-    if (isStateSolved(state.vessels)) {
+    if (isTargetStateSolved()) {
       state.solved = true;
       state.selectedPrimary = null;
       els.deadlockBar.hidden = true;
@@ -2429,11 +2575,23 @@
     const to = state.vessels[toIdx];
     const amt = pourAmount(from, to);
     if (amt <= 0) return;
+    const fromTop = from.layers[from.layers.length - 1];
+    const pourColourKey = fromTop.color;
+    const willCompleteTarget = !fromTop.hidden &&
+      to.cap === 4 &&
+      to.layers.length + amt === 4 &&
+      to.layers.every((layer) => !layer.hidden && layer.color === pourColourKey);
+    if (willCompleteTarget && !canCompleteTargetColour(pourColourKey)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast(getTargetColourError(pourColourKey));
+      return;
+    }
 
     // Grab visual anchor coordinates BEFORE mutating DOM
     const fromPt = getVesselAnchor(fromIdx, 'rim');
     const toPtPre = getVesselAnchor(toIdx, 'surface');
-    const pouredColorKey = from.layers[from.layers.length - 1].color;
+    const pouredColorKey = pourColourKey;
     const pouredColour = COLOURS[pouredColorKey];
 
     // Push undo snapshot
@@ -2485,7 +2643,7 @@
     }
 
     // Check win or deadlock
-    if (isStateSolved(state.vessels)) {
+    if (isTargetStateSolved()) {
       state.solved = true;
       els.deadlockBar.hidden = true;
       updateHUD();
