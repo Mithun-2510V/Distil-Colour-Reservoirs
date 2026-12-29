@@ -159,6 +159,13 @@
     'Moving blocker active — wait for a clear vessel.',
     'Seal all three clean targets with limited stock.'
   ];
+  const PHASE_16_MESSAGES = [
+    'Phase 16: Time transfers around the moving flow gate.',
+    'Wait for the transfer lane to clear before pouring.',
+    'The gate pauses while the mixer or filter is open.',
+    'Flow gate crossing — transfer paused.',
+    'No liquid or stock was moved; try when the path clears.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -250,6 +257,7 @@
       targetRequirements: { coral: 4, azure: 4, violet: 4 },
       primaryStock: { red: 3, blue: 3, yellow: 1 },
       movingBlockers: true,
+      movingPipeObstacles: true,
       distilBatchIndex: 4,
       vessels: [['RBBR', 4, 0], ['BRRB', 4, 0], ['', 4, 0], ['', 4, 0], ['', 4, 0]]
     },
@@ -590,6 +598,7 @@
           targetRequirements: bp.targetRequirements || null,
           primaryStock: bp.primaryStock || null,
           movingBlockers: !!bp.movingBlockers,
+          movingPipeObstacles: !!bp.movingPipeObstacles,
           distilBatchIndex: bp.distilBatchIndex,
           hasCondenser: vessels.some((vs) => vs.cap === 2),
           hasHidden: vessels.some((vs) => vs.layers.some((l) => l.hidden))
@@ -1149,6 +1158,12 @@
     blockersEnabled: false,
     blockedVesselIndex: -1,
     blockerTimer: null,
+    pipeObstaclesEnabled: false,
+    pipeObstacleActive: false,
+    pipeObstacleElapsed: 0,
+    pipeObstacleLastTick: 0,
+    pipeObstacleProgress: 0,
+    pipeObstacleTimer: null,
     distiller: {
       batchIndex: 0,
       targetKey: 'violet',
@@ -1245,7 +1260,7 @@
     els.mainMenu.classList.add('is-hidden');
     els.appShell.classList.remove('is-hidden-behind-menu');
     sound.select();
-    showToast(PHASE_10_MESSAGES[0]);
+    showToast(state.pipeObstaclesEnabled ? PHASE_16_MESSAGES[0] : PHASE_10_MESSAGES[0]);
     requestAnimationFrame(() => {
       fx.resize();
       renderBoard();
@@ -1389,8 +1404,15 @@
       : (level && state.levelIndex === 1 ? 'advanced-signals' : null);
     if (state.blockerTimer !== null) clearInterval(state.blockerTimer);
     state.blockerTimer = null;
+    if (state.pipeObstacleTimer !== null) clearInterval(state.pipeObstacleTimer);
+    state.pipeObstacleTimer = null;
     state.blockersEnabled = !!(level && level.movingBlockers);
     state.blockedVesselIndex = state.blockersEnabled ? 0 : -1;
+    state.pipeObstaclesEnabled = !!(level && level.movingPipeObstacles);
+    state.pipeObstacleActive = false;
+    state.pipeObstacleElapsed = 0;
+    state.pipeObstacleLastTick = Date.now();
+    state.pipeObstacleProgress = 0;
     state.history = [];
     state.selected = null;
     state.selectedPrimary = null;
@@ -1423,6 +1445,7 @@
     renderBoard(true);
     updateHUD();
     startMovingBlockers();
+    startMovingPipeObstacles();
   }
 
   function restartLevel() {
@@ -1549,6 +1572,10 @@
       }
       els.board.appendChild(rowEl);
     });
+    if (state.pipeObstaclesEnabled) {
+      els.board.appendChild(createPipePathObstacle());
+      renderPipePathObstacle();
+    }
 
     // Clear one-shot animation markers after render
     state.lastPouredMeta = null;
@@ -1575,6 +1602,76 @@
     shakeVessel(idx);
     showToast(PHASE_15_MESSAGES[3]);
     return true;
+  }
+
+  function rejectPipePathTransfer(targetIdx) {
+    if (!state.pipeObstacleActive) return false;
+    sound.invalid();
+    shakeVessel(targetIdx);
+    showToast(`${PHASE_16_MESSAGES[3]} ${PHASE_16_MESSAGES[4]}`);
+    return true;
+  }
+
+  function createPipePathObstacle() {
+    const lane = document.createElement('div');
+    lane.className = 'pipe-path-obstacle';
+    lane.setAttribute('role', 'status');
+    lane.setAttribute('aria-live', 'polite');
+    const rail = document.createElement('span');
+    rail.className = 'pipe-path-rail';
+    rail.setAttribute('aria-hidden', 'true');
+    const gate = document.createElement('span');
+    gate.className = 'pipe-path-gate';
+    gate.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.className = 'pipe-path-label';
+    lane.append(rail, gate, label);
+    return lane;
+  }
+
+  function renderPipePathObstacle() {
+    const lane = els.board.querySelector('.pipe-path-obstacle');
+    if (!lane) return;
+    const gate = lane.querySelector('.pipe-path-gate');
+    const label = lane.querySelector('.pipe-path-label');
+    lane.classList.toggle('is-crossing', state.pipeObstacleActive);
+    lane.dataset.active = String(state.pipeObstacleActive);
+    gate.hidden = !state.pipeObstacleActive;
+    gate.style.left = `${state.pipeObstacleProgress * 100}%`;
+    label.textContent = state.pipeObstacleActive ? 'FLOW GATE · MOVING' : 'FLOW LANE · CLEAR';
+  }
+
+  function startMovingPipeObstacles() {
+    if (!state.pipeObstaclesEnabled) return;
+    state.pipeObstacleTimer = setInterval(() => {
+      const now = Date.now();
+      const elapsed = Math.max(0, now - state.pipeObstacleLastTick);
+      state.pipeObstacleLastTick = now;
+      if (state.solved) {
+        clearInterval(state.pipeObstacleTimer);
+        state.pipeObstacleTimer = null;
+        state.pipeObstacleActive = false;
+        renderPipePathObstacle();
+        return;
+      }
+      if (
+        state.menuOpen ||
+        (els.modalMixer && !els.modalMixer.hidden) ||
+        (els.modalDistiller && !els.modalDistiller.hidden) ||
+        (els.modalHelp && !els.modalHelp.hidden)
+      ) return;
+      state.pipeObstacleElapsed += elapsed;
+      const cyclePosition = state.pipeObstacleElapsed % 4600;
+      const crossingStart = 1800;
+      const crossingDuration = 1200;
+      state.pipeObstacleActive =
+        cyclePosition >= crossingStart &&
+        cyclePosition < crossingStart + crossingDuration;
+      state.pipeObstacleProgress = state.pipeObstacleActive
+        ? (cyclePosition - crossingStart) / crossingDuration
+        : (cyclePosition < crossingStart ? 0 : 1);
+      renderPipePathObstacle();
+    }, 50);
   }
 
   function renderMovingBlocker() {
@@ -2305,7 +2402,7 @@
     const colourKey = state.pendingMixColor;
     const to = state.vessels[toIdx];
     if (!colourKey || !to) return;
-    if (rejectBlockedVessel(toIdx)) return;
+    if (rejectBlockedVessel(toIdx) || rejectPipePathTransfer(toIdx)) return;
     if (isVesselDistilled(to)) {
       sound.invalid();
       shakeVessel(toIdx);
@@ -2452,7 +2549,7 @@
     const to = state.vessels[toIdx];
     const qty = state.primaryStock[key] || 0;
     if (!meta || !to) return;
-    if (rejectBlockedVessel(toIdx)) return;
+    if (rejectBlockedVessel(toIdx) || rejectPipePathTransfer(toIdx)) return;
     if (qty <= 0) {
       sound.invalid();
       showToast(PHASE_13_MESSAGES[4]);
@@ -2871,7 +2968,11 @@
   }
 
   function executePour(fromIdx, toIdx) {
-    if (rejectBlockedVessel(fromIdx) || rejectBlockedVessel(toIdx)) return;
+    if (
+      rejectBlockedVessel(fromIdx) ||
+      rejectBlockedVessel(toIdx) ||
+      rejectPipePathTransfer(toIdx)
+    ) return;
     const from = state.vessels[fromIdx];
     const to = state.vessels[toIdx];
     const amt = pourAmount(from, to);
@@ -3027,7 +3128,7 @@
       return;
     }
     if (state.tutorialStep === 'advanced-mix') {
-      showToast(state.pendingMixColor ? PHASE_15_MESSAGES[2] : PHASE_15_MESSAGES[4]);
+      showToast(state.pendingMixColor ? PHASE_16_MESSAGES[1] : PHASE_15_MESSAGES[4]);
       return;
     }
     if (state.tutorialStep === 'mixing') {
