@@ -2012,6 +2012,14 @@ html[data-theme="dark"] .win-kicker {
     gap: 8px;
   }
 
+  .stat-group {
+    gap: 8px;
+  }
+
+  .stat-timer .stat-label {
+    display: none;
+  }
+
   .target-rack {
     padding: 7px 8px;
     border-radius: 13px;
@@ -2037,6 +2045,11 @@ html[data-theme="dark"] .win-kicker {
 
   .stat-value {
     font-size: 0.85rem;
+  }
+
+  .target-rack-progress {
+    padding: 4px 6px;
+    font-size: 0.58rem;
   }
 
   .dock-pill {

@@ -173,6 +173,13 @@
     'Each remaining primary unit: +10 points.',
     'Clean-run bonus: +100 points.'
   ];
+  const PHASE_18_MESSAGES = [
+    'Phase 18: Track time and targets.',
+    'Timer started — focus on the next blend.',
+    'Target sealed! One less objective.',
+    'Check the rack for remaining goals.',
+    'All targets complete — level clear!'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -1032,6 +1039,7 @@
     statMoves: document.getElementById('stat-moves'),
     statPar: document.getElementById('stat-par'),
     statScore: document.getElementById('stat-score'),
+    statTime: document.getElementById('stat-time'),
     progressTrack: document.getElementById('progress-track'),
     progressSegments: document.getElementById('progress-segments'),
     flaskBadge: document.getElementById('flask-badge'),
@@ -1196,6 +1204,7 @@
     sessionStartTime: Date.now(),
     sessionMoves: 0,
     startTime: Date.now(),
+    gameTimerInterval: null,
     toastTimer: null,
     lastPouredMeta: null,
     lastRevealedMeta: null,
@@ -1266,6 +1275,7 @@
 
   function startGameFromMenu() {
     state.menuOpen = false;
+    startGameTimer();
     els.modalExit.hidden = true;
     els.modalHelp.hidden = true;
     els.mainMenu.classList.add('is-hidden');
@@ -1343,6 +1353,27 @@
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
+  function updateGameTimer() {
+    if (els.statTime) {
+      els.statTime.textContent = formatTime(Date.now() - state.startTime);
+    }
+  }
+
+  function startGameTimer() {
+    if (state.gameTimerInterval !== null) return;
+    state.startTime = Date.now();
+    updateGameTimer();
+    state.gameTimerInterval = setInterval(updateGameTimer, 1000);
+  }
+
+  function stopGameTimer() {
+    if (state.gameTimerInterval !== null) {
+      clearInterval(state.gameTimerInterval);
+      state.gameTimerInterval = null;
+    }
+    updateGameTimer();
+  }
+
   function countColoursIn(vessels) {
     const set = new Set();
     vessels.forEach((vs) => vs.layers.forEach((l) => set.add(l.color)));
@@ -1409,6 +1440,7 @@
 
   function resetRunState() {
     clearToast();
+    stopGameTimer();
     const level = state.mode === 'campaign' ? LEVELS[state.levelIndex] : null;
     state.tutorialStep = level && state.levelIndex === 0
       ? 'signals'
@@ -1457,6 +1489,7 @@
     els.deadlockBar.hidden = true;
     renderBoard(true);
     updateHUD();
+    if (!state.menuOpen) startGameTimer();
     startMovingBlockers();
     startMovingPipeObstacles();
   }
@@ -1945,6 +1978,8 @@
     els.statMoves.textContent = String(state.moves);
     els.statPar.textContent = String(state.par);
     els.statScore.textContent = calculateScore().toLocaleString();
+    updateGameTimer();
+    if (state.solved) stopGameTimer();
 
     const pct = state.totalColours ? Math.round((distilledCount / state.totalColours) * 100) : 0;
     els.progressTrack.setAttribute('aria-valuenow', String(pct));
@@ -1993,7 +2028,7 @@
       card.setAttribute('role', 'listitem');
       card.setAttribute(
         'aria-label',
-        `${getMixDisplayName(colourKey)} target: ${sealed} of ${required} units sealed${isComplete ? ', complete' : ''}`
+        `${getMixDisplayName(colourKey)} target: ${sealed} of ${required} units sealed${isComplete ? ', complete' : `, ${required - sealed} remaining`}`
       );
       card.style.setProperty('--target-colour', colour.mid);
 
@@ -2017,12 +2052,17 @@
 
       const status = document.createElement('span');
       status.className = 'target-reservoir-status';
-      status.textContent = isComplete ? 'Sealed' : 'Target';
+      status.textContent = isComplete ? 'Sealed' : `${required - sealed} left`;
       card.append(indicator, details, status);
       els.targetReservoirList.appendChild(card);
     });
 
-    els.targetRackProgress.textContent = `${completedTargets} / ${targets.length} sealed`;
+    const remainingTargets = targets.length - completedTargets;
+    els.targetRackProgress.textContent = `${completedTargets} done · ${remainingTargets} left`;
+    els.targetRackProgress.setAttribute(
+      'aria-label',
+      `${completedTargets} targets completed, ${remainingTargets} remaining`
+    );
     if (state.vessels.some(hasContaminatedLiquid)) {
       els.targetRackMessage.textContent = PHASE_12_MESSAGES[2];
     } else if (completedTargets > 0) {

@@ -311,10 +311,14 @@
         <span class="stat-label">Distilled</span>
         <span class="stat-value"><strong id="stat-distilled">0</strong>/<span id="stat-total">2</span></span>
       </div>
-      <div class="progress-track" id="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="progress-track" id="progress-track" role="progressbar" aria-label="Completed target reservoirs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="progress-segments" id="progress-segments"></div>
       </div>
       <div class="stat-group">
+        <div class="stat-chip stat-timer" aria-label="Elapsed game time">
+          <span class="stat-label">Time</span>
+          <span class="stat-value mono" id="stat-time">0:00</span>
+        </div>
         <div class="stat-chip">
           <span class="stat-label">Moves</span>
           <span class="stat-value mono" id="stat-moves">0</span>
