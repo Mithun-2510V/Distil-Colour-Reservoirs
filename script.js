@@ -117,6 +117,13 @@
     'Target sealed! Complete the remaining colours.',
     'All target reservoirs filled!'
   ];
+  const PHASE_10_MESSAGES = [
+    'Phase 10: Tap or drag to move colours.',
+    'Drag a vessel to move its top colour.',
+    'Drag a primary reservoir into the mixer.',
+    'Release over a valid container to transfer.',
+    'Colour transferred — keep mixing!'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -1164,6 +1171,7 @@
     els.mainMenu.classList.add('is-hidden');
     els.appShell.classList.remove('is-hidden-behind-menu');
     sound.select();
+    showToast(PHASE_10_MESSAGES[0]);
     requestAnimationFrame(() => {
       fx.resize();
       renderBoard();
@@ -2149,6 +2157,218 @@
     setTimeout(() => slot.classList.remove('invalid-shake'), 380);
   }
 
+  function wireDragAndDropEvents() {
+    const drag = {
+      pointerId: null,
+      source: null,
+      startX: 0,
+      startY: 0,
+      active: false,
+      ghost: null,
+      hovered: null,
+      suppressClick: false,
+      suppressTimer: null
+    };
+
+    function findSource(target) {
+      const element = target instanceof Element ? target : null;
+      if (!element || state.pendingMixColor || state.solved) return null;
+
+      const vesselElement = element.closest('.vessel-slot');
+      if (vesselElement && !state.selectedPrimary) {
+        const index = Number(vesselElement.dataset.index);
+        const vessel = state.vessels[index];
+        if (!vessel || vessel.layers.length === 0 || isVesselDistilled(vessel)) return null;
+        const top = vessel.layers[vessel.layers.length - 1];
+        return {
+          type: 'vessel',
+          index,
+          element: vesselElement,
+          colourKey: top.hidden ? null : top.color,
+          label: top.hidden
+            ? 'Hidden colour'
+            : `${getMixDisplayName(top.color)} · ${getTopRunLength(vessel)} units`
+        };
+      }
+
+      const primaryElement = element.closest('.primary-tank[data-primary]');
+      if (!primaryElement) return null;
+      const key = primaryElement.dataset.primary;
+      if (!PRIMARY_META[key] || (state.primaryStock[key] || 0) <= 0) return null;
+      return {
+        type: 'primary',
+        key,
+        element: primaryElement,
+        colourKey: PRIMARY_META[key].colourKey,
+        label: `${PRIMARY_META[key].label} · 1 unit`
+      };
+    }
+
+    function getDropTarget(clientX, clientY) {
+      const element = document.elementFromPoint(clientX, clientY);
+      if (!(element instanceof Element)) return null;
+
+      const vesselElement = element.closest('.vessel-slot');
+      if (vesselElement) {
+        const index = Number(vesselElement.dataset.index);
+        if (drag.source.type === 'vessel' && index === drag.source.index) return null;
+        return { type: 'vessel', index, element: vesselElement };
+      }
+
+      if (drag.source.type === 'primary') {
+        const mixerElement = element.closest('#btn-mixer');
+        if (mixerElement) return { type: 'mixer', element: mixerElement };
+      }
+      return null;
+    }
+
+    function clearHover() {
+      if (drag.hovered) drag.hovered.element.classList.remove('is-drop-target');
+      drag.hovered = null;
+    }
+
+    function positionGhost(clientX, clientY) {
+      if (!drag.ghost) return;
+      drag.ghost.style.left = `${clientX}px`;
+      drag.ghost.style.top = `${clientY}px`;
+    }
+
+    function beginDrag(clientX, clientY) {
+      drag.active = true;
+      drag.source.element.classList.add('is-dragging');
+      drag.source.element.setAttribute('aria-grabbed', 'true');
+
+      const ghost = document.createElement('div');
+      ghost.className = 'drag-ghost';
+      const dot = document.createElement('span');
+      dot.className = 'drag-ghost-dot';
+      dot.style.background = drag.source.colourKey
+        ? COLOURS[drag.source.colourKey].mid
+        : '#94a3b8';
+      const label = document.createElement('span');
+      label.textContent = drag.source.label;
+      ghost.append(dot, label);
+      document.body.appendChild(ghost);
+      drag.ghost = ghost;
+      showToast(drag.source.type === 'vessel' ? PHASE_10_MESSAGES[1] : PHASE_10_MESSAGES[2]);
+      positionGhost(clientX, clientY);
+    }
+
+    function finishDrag() {
+      if (drag.source) {
+        drag.source.element.classList.remove('is-dragging');
+        drag.source.element.removeAttribute('aria-grabbed');
+      }
+      clearHover();
+      if (drag.ghost) drag.ghost.remove();
+      drag.pointerId = null;
+      drag.source = null;
+      drag.active = false;
+      drag.ghost = null;
+    }
+
+    function rejectDrop(target) {
+      sound.invalid();
+      if (target && target.type === 'vessel') shakeVessel(target.index);
+      showToast(PHASE_10_MESSAGES[3]);
+    }
+
+    function completeDrop(source, target) {
+      if (!target) {
+        rejectDrop(null);
+        return;
+      }
+
+      if (source.type === 'vessel') {
+        const from = state.vessels[source.index];
+        const to = state.vessels[target.index];
+        if (!from || !to || !canPour(from, to)) {
+          rejectDrop(target);
+          return;
+        }
+        state.selected = null;
+        executePour(source.index, target.index);
+        return;
+      }
+
+      if (target.type === 'mixer') {
+        state.selected = null;
+        state.selectedPrimary = null;
+        openMixerModal();
+        if (!state.mixerPicks.includes(source.key)) {
+          toggleMixerPick(source.key);
+        }
+        showToast(PHASE_10_MESSAGES[4]);
+        return;
+      }
+
+      state.selected = null;
+      state.selectedPrimary = source.key;
+      const movesBeforeDrop = state.moves;
+      dispensePrimaryToVessel(source.key, target.index);
+      if (state.moves > movesBeforeDrop) showToast(PHASE_10_MESSAGES[4]);
+    }
+
+    document.addEventListener('pointerdown', (event) => {
+      if (drag.suppressClick) {
+        drag.suppressClick = false;
+        clearTimeout(drag.suppressTimer);
+      }
+      if (event.button !== 0 || drag.pointerId !== null) return;
+      const source = findSource(event.target);
+      if (!source) return;
+      drag.pointerId = event.pointerId;
+      drag.source = source;
+      drag.startX = event.clientX;
+      drag.startY = event.clientY;
+    });
+
+    document.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== drag.pointerId || !drag.source) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.active && Math.hypot(dx, dy) >= 8) beginDrag(event.clientX, event.clientY);
+      if (!drag.active) return;
+
+      if (event.cancelable) event.preventDefault();
+      positionGhost(event.clientX, event.clientY);
+      clearHover();
+      const target = getDropTarget(event.clientX, event.clientY);
+      if (target) {
+        target.element.classList.add('is-drop-target');
+        drag.hovered = target;
+      }
+    }, { passive: false });
+
+    document.addEventListener('pointerup', (event) => {
+      if (event.pointerId !== drag.pointerId || !drag.source) return;
+      if (drag.active) {
+        const source = drag.source;
+        const target = getDropTarget(event.clientX, event.clientY);
+        drag.suppressClick = true;
+        clearTimeout(drag.suppressTimer);
+        drag.suppressTimer = setTimeout(() => { drag.suppressClick = false; }, 500);
+        finishDrag();
+        completeDrop(source, target);
+      } else {
+        finishDrag();
+      }
+    });
+
+    document.addEventListener('pointercancel', (event) => {
+      if (event.pointerId === drag.pointerId) finishDrag();
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!drag.suppressClick || event.detail === 0 || !(event.target instanceof Element)) return;
+      if (!event.target.closest('.vessel-slot, .primary-tank, #btn-mixer')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      drag.suppressClick = false;
+      clearTimeout(drag.suppressTimer);
+    }, true);
+  }
+
   function handleVesselTap(idx) {
     if (state.solved) return;
     const target = state.vessels[idx];
@@ -2831,6 +3051,7 @@
   // 11. Event Wiring & Keyboard Shortcuts
   // ------------------------------------------------------------------------
   function wireEvents() {
+    wireDragAndDropEvents();
     els.btnLevels.addEventListener('click', openLevelsModal);
     els.btnHome.addEventListener('click', () => {
       sound.deselect();
