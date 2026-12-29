@@ -891,6 +891,17 @@
     btnAddFlask: document.getElementById('btn-add-flask'),
     btnRestart: document.getElementById('btn-restart'),
 
+    primaryBar: document.getElementById('primary-reservoirs-bar'),
+    primaryRed: document.getElementById('primary-red'),
+    primaryBlue: document.getElementById('primary-blue'),
+    primaryYellow: document.getElementById('primary-yellow'),
+    primaryFillRed: document.getElementById('primary-fill-red'),
+    primaryFillBlue: document.getElementById('primary-fill-blue'),
+    primaryFillYellow: document.getElementById('primary-fill-yellow'),
+    primaryQtyRed: document.getElementById('primary-qty-red'),
+    primaryQtyBlue: document.getElementById('primary-qty-blue'),
+    primaryQtyYellow: document.getElementById('primary-qty-yellow'),
+
     btnDeadlockUndo: document.getElementById('btn-deadlock-undo'),
     btnDeadlockFlask: document.getElementById('btn-deadlock-flask'),
     btnDeadlockRestart: document.getElementById('btn-deadlock-restart'),
@@ -942,6 +953,8 @@
     initialVessels: [],
     history: [],
     selected: null,
+    selectedPrimary: null, // 'red' | 'blue' | 'yellow' | null
+    primaryStock: { red: 4, blue: 4, yellow: 4 },
     moves: 0,
     extraFlasksLeft: 1,
     usedExtraFlask: false,
@@ -1145,6 +1158,8 @@
   function resetRunState() {
     state.history = [];
     state.selected = null;
+    state.selectedPrimary = null;
+    state.primaryStock = { red: 4, blue: 4, yellow: 4 };
     state.moves = 0;
     state.extraFlasksLeft = 1;
     state.usedExtraFlask = false;
@@ -1490,6 +1505,158 @@
     els.flaskBadge.textContent = String(state.extraFlasksLeft);
     els.btnDeadlockFlask.disabled = state.extraFlasksLeft <= 0;
     els.btnDeadlockUndo.disabled = state.history.length === 0;
+    updatePrimaryReservoirsUI();
+  }
+
+  const PRIMARY_META = {
+    red: { label: 'Red', colourKey: 'coral', max: 4 },
+    blue: { label: 'Blue', colourKey: 'azure', max: 4 },
+    yellow: { label: 'Yellow', colourKey: 'amber', max: 4 }
+  };
+
+  function updatePrimaryReservoirsUI() {
+    const map = {
+      red: [els.primaryRed, els.primaryFillRed, els.primaryQtyRed],
+      blue: [els.primaryBlue, els.primaryFillBlue, els.primaryQtyBlue],
+      yellow: [els.primaryYellow, els.primaryFillYellow, els.primaryQtyYellow]
+    };
+
+    Object.keys(PRIMARY_META).forEach((key) => {
+      const meta = PRIMARY_META[key];
+      const [btn, fillEl, qtyEl] = map[key];
+      if (!btn || !fillEl || !qtyEl) return;
+      const qty = Math.max(0, state.primaryStock[key] || 0);
+      const pct = Math.round((qty / meta.max) * 100);
+      const isSelected = state.selectedPrimary === key;
+
+      fillEl.style.setProperty('--pt-fill', `${pct}%`);
+      qtyEl.textContent = `${qty}/${meta.max}`;
+      btn.classList.toggle('selected', isSelected);
+      btn.classList.toggle('is-empty', qty <= 0);
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.setAttribute('aria-label', `${meta.label} colour reservoir, ${qty} of ${meta.max} units remaining`);
+    });
+
+    if (els.board) {
+      if (state.selectedPrimary) {
+        els.board.classList.add('has-primary-selected');
+        const cObj = COLOURS[PRIMARY_META[state.selectedPrimary].colourKey];
+        els.board.style.setProperty('--primary-guide-color', cObj.accent);
+      } else {
+        els.board.classList.remove('has-primary-selected');
+      }
+    }
+  }
+
+  function handlePrimarySelect(key) {
+    if (state.solved) return;
+    const meta = PRIMARY_META[key];
+    if (!meta) return;
+    const qty = state.primaryStock[key] || 0;
+
+    if (qty <= 0) {
+      const btn = key === 'red' ? els.primaryRed : key === 'blue' ? els.primaryBlue : els.primaryYellow;
+      if (btn) {
+        btn.classList.remove('invalid-shake');
+        void btn.offsetWidth;
+        btn.classList.add('invalid-shake');
+      }
+      sound.invalid();
+      showToast(`${meta.label} reservoir is empty — Undo or Restart to refill`);
+      return;
+    }
+
+    if (state.selectedPrimary === key) {
+      state.selectedPrimary = null;
+      sound.deselect();
+      updatePrimaryReservoirsUI();
+      return;
+    }
+
+    state.selectedPrimary = key;
+    state.selected = null;
+    state.hintPair = null;
+    fx.clearHintArc();
+    sound.select();
+    renderBoard();
+    updatePrimaryReservoirsUI();
+    showToast(`${meta.label} selected (${qty}/${meta.max}) — tap any open vessel`);
+  }
+
+  function dispensePrimaryToVessel(key, toIdx) {
+    const meta = PRIMARY_META[key];
+    const to = state.vessels[toIdx];
+    const qty = state.primaryStock[key] || 0;
+    if (!meta || !to || qty <= 0) return;
+
+    if (isVesselDistilled(to) || to.layers.length >= to.cap) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast('That vessel is full or already sealed');
+      return;
+    }
+
+    // Grab anchor points for pouring arc FX from bottom stage center-ish up into target
+    const stageRect = els.stageWrap.getBoundingClientRect();
+    const btnEl = key === 'red' ? els.primaryRed : key === 'blue' ? els.primaryBlue : els.primaryYellow;
+    const btnRect = btnEl ? btnEl.getBoundingClientRect() : null;
+    const fromPt = btnRect
+      ? { x: btnRect.left - stageRect.left + btnRect.width / 2, y: stageRect.height - 6 }
+      : { x: stageRect.width / 2, y: stageRect.height - 6 };
+    const toPt = getVesselAnchor(toIdx, 'surface');
+    const colourObj = COLOURS[meta.colourKey];
+
+    // Push full undo snapshot including primaryStock & totalColours
+    state.history.push({
+      vessels: cloneVessels(state.vessels),
+      moves: state.moves,
+      primaryStock: { ...state.primaryStock },
+      totalColours: state.totalColours
+    });
+
+    // Dispense 1 unit of selected primary colour into target vessel
+    to.layers.push({ color: meta.colourKey, hidden: false });
+    state.primaryStock[key] = qty - 1;
+    state.moves++;
+    state.sessionMoves++;
+    state.totalColours = countColoursIn(state.vessels);
+    state.hintPair = null;
+    fx.clearHintArc();
+    state.lastPouredMeta = { to: toIdx, count: 1 };
+
+    const remaining = state.primaryStock[key];
+    if (remaining <= 0) {
+      state.selectedPrimary = null;
+    }
+
+    const justDistilled = isVesselDistilled(to);
+    renderBoard();
+
+    if (fromPt && toPt) {
+      fx.addStream(fromPt, toPt, colourObj, 1);
+    }
+    sound.pour(1);
+
+    if (justDistilled) {
+      const center = getVesselAnchor(toIdx, 'center');
+      if (center) setTimeout(() => fx.burstDistil(center, colourObj), 120);
+      setTimeout(() => sound.distil(), 110);
+      showToast(`${meta.label} reservoir sealed!`);
+    } else {
+      showToast(`Added ${meta.label} (${remaining}/${meta.max} left)`);
+    }
+
+    if (isStateSolved(state.vessels)) {
+      state.solved = true;
+      state.selectedPrimary = null;
+      els.deadlockBar.hidden = true;
+      updateHUD();
+      setTimeout(handleWin, 420);
+      return;
+    }
+
+    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    updateHUD();
   }
 
   // ------------------------------------------------------------------------
@@ -1508,6 +1675,12 @@
     if (state.solved) return;
     const target = state.vessels[idx];
     if (!target) return;
+
+    // If a main colour reservoir (Red, Blue, Yellow) is active, dispense 1 unit into target vessel!
+    if (state.selectedPrimary) {
+      dispensePrimaryToVessel(state.selectedPrimary, idx);
+      return;
+    }
 
     // First tap: select source vessel
     if (state.selected === null) {
@@ -1562,7 +1735,9 @@
     // Push undo snapshot
     state.history.push({
       vessels: cloneVessels(state.vessels),
-      moves: state.moves
+      moves: state.moves,
+      primaryStock: { ...state.primaryStock },
+      totalColours: state.totalColours
     });
 
     // Move layers
@@ -1629,7 +1804,10 @@
     const prev = state.history.pop();
     state.vessels = prev.vessels;
     state.moves = prev.moves;
+    if (prev.primaryStock) state.primaryStock = { ...prev.primaryStock };
+    if (typeof prev.totalColours === 'number') state.totalColours = prev.totalColours;
     state.selected = null;
+    state.selectedPrimary = null;
     state.hintPair = null;
     fx.clearHintArc();
     els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
@@ -1642,7 +1820,9 @@
     if (state.extraFlasksLeft <= 0 || state.solved) return;
     state.history.push({
       vessels: cloneVessels(state.vessels),
-      moves: state.moves
+      moves: state.moves,
+      primaryStock: { ...state.primaryStock },
+      totalColours: state.totalColours
     });
     state.vessels.push(makeVessel([], 4, 0));
     state.extraFlasksLeft--;
@@ -1881,6 +2061,10 @@
     els.btnAddFlask.addEventListener('click', addExtraFlask);
     els.btnRestart.addEventListener('click', restartLevel);
 
+    els.primaryRed.addEventListener('click', () => handlePrimarySelect('red'));
+    els.primaryBlue.addEventListener('click', () => handlePrimarySelect('blue'));
+    els.primaryYellow.addEventListener('click', () => handlePrimarySelect('yellow'));
+
     els.btnDeadlockUndo.addEventListener('click', undoMove);
     els.btnDeadlockFlask.addEventListener('click', addExtraFlask);
     els.btnDeadlockRestart.addEventListener('click', restartLevel);
@@ -1909,9 +2093,11 @@
         els.modalHelp.hidden = true;
         els.modalLevels.hidden = true;
         els.modalExit.hidden = true;
-        if (!state.menuOpen && state.selected !== null) {
+        if (!state.menuOpen && (state.selected !== null || state.selectedPrimary !== null)) {
           state.selected = null;
+          state.selectedPrimary = null;
           renderBoard();
+          updatePrimaryReservoirsUI();
         }
         return;
       }
@@ -1964,6 +2150,8 @@
       moves: state.moves,
       par: state.par,
       solved: state.solved,
+      selectedPrimary: state.selectedPrimary,
+      primaryStock: { ...state.primaryStock },
       vessels: state.vessels.map((vs) => ({
         cap: vs.cap,
         layers: vs.layers.map((l) => (l.hidden ? `?${l.color}` : l.color))

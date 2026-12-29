@@ -3309,3 +3309,252 @@ html[data-theme="dark"] .lab-bench-surface {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Three Main Colour Reservoirs Supply Bar (Red, Blue, Yellow)
+   ========================================================================== */
+
+.primary-reservoirs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.primary-bar-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  padding-right: 10px;
+  border-right: 1px solid var(--border-strong);
+}
+
+.primary-tanks-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.primary-tank {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 118px;
+  height: 44px;
+  padding: 5px 12px 5px 8px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-soft);
+  background: var(--bg-surface-strong);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1.35, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease, opacity 0.2s ease;
+}
+
+.primary-tank:hover:not(.is-empty) {
+  transform: translateY(-2px);
+  border-color: var(--pt-accent);
+  box-shadow: 0 8px 18px var(--pt-glow);
+}
+
+.primary-tank:active:not(.is-empty) {
+  transform: scale(0.96);
+}
+
+.primary-tank.selected {
+  transform: translateY(-3px) scale(1.02);
+  border-color: var(--pt-accent);
+  box-shadow: 0 0 0 2.5px var(--pt-ring), 0 10px 22px var(--pt-glow);
+}
+
+.primary-tank.is-empty {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.primary-tank.invalid-shake {
+  animation: invalidShake 0.34s ease;
+}
+
+.tank-primary-red {
+  --pt-top: #ff7b93;
+  --pt-mid: #f43f5e;
+  --pt-bot: #be123c;
+  --pt-accent: #f43f5e;
+  --pt-glow: rgba(244, 63, 94, 0.28);
+  --pt-ring: rgba(244, 63, 94, 0.3);
+}
+
+.tank-primary-blue {
+  --pt-top: #7dd3fc;
+  --pt-mid: #0ea5e9;
+  --pt-bot: #0369a1;
+  --pt-accent: #0ea5e9;
+  --pt-glow: rgba(14, 165, 233, 0.28);
+  --pt-ring: rgba(14, 165, 233, 0.3);
+}
+
+.tank-primary-yellow {
+  --pt-top: #fde047;
+  --pt-mid: #f59e0b;
+  --pt-bot: #b45309;
+  --pt-accent: #f59e0b;
+  --pt-glow: rgba(245, 158, 11, 0.3);
+  --pt-ring: rgba(245, 158, 11, 0.34);
+}
+
+/* Sculpted Mini Glass Reservoir Gauge */
+.pt-vessel {
+  position: relative;
+  width: 22px;
+  height: 32px;
+  border-radius: 4px 4px 9px 9px;
+  border: 1.6px solid var(--glass-border-strong);
+  background: var(--glass-bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column-reverse;
+  flex-shrink: 0;
+  padding: 1px;
+}
+
+.pt-liquid {
+  position: relative;
+  width: 100%;
+  height: var(--pt-fill, 100%);
+  border-radius: 2px 2px 6px 6px;
+  background: linear-gradient(180deg, var(--pt-top) 0%, var(--pt-mid) 52%, var(--pt-bot) 100%);
+  transition: height 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35);
+}
+
+.pt-glint {
+  position: absolute;
+  top: 3px;
+  bottom: 5px;
+  left: 3px;
+  width: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+}
+
+.pt-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.08;
+  min-width: 0;
+}
+
+.pt-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pt-qty {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.primary-tank.selected .pt-qty {
+  color: var(--pt-accent);
+}
+
+.pt-active-dot {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pt-accent);
+  box-shadow: 0 0 8px var(--pt-accent);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+
+.primary-tank.selected .pt-active-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Visual hint on open playable vessels while a primary colour is selected */
+.board.has-primary-selected .vessel-slot:not(.distilled) .vessel-body {
+  border-color: var(--primary-guide-color, var(--accent));
+}
+
+/* Mobile & Landscape Tuning */
+@media (max-width: 640px) {
+  .primary-reservoirs-bar {
+    padding: 5px 7px;
+    border-radius: 15px;
+    width: 100%;
+  }
+  .primary-bar-label {
+    display: none;
+  }
+  .primary-tanks-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .primary-tank {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
+    padding: 4px 6px;
+    height: 42px;
+    gap: 6px;
+  }
+  .pt-name {
+    font-size: 0.76rem;
+  }
+  .pt-qty {
+    font-size: 0.68rem;
+  }
+  .pt-active-dot {
+    top: 4px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .primary-reservoirs-bar {
+    padding: 3px 10px;
+  }
+  .primary-tank {
+    height: 34px;
+    min-width: 104px;
+    padding: 3px 8px;
+  }
+  .pt-vessel {
+    width: 16px;
+    height: 24px;
+  }
+  .pt-info {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
+  }
+}
