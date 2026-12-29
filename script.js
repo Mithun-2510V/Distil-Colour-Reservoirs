@@ -152,6 +152,13 @@
     'Use Mixer: Red + Blue → Purple.',
     'One target sealed — beginner blend complete!'
   ];
+  const PHASE_15_MESSAGES = [
+    'Phase 15: Filter the noisy clues before mixing.',
+    'Red + Blue are the true signals; ignore decoys.',
+    'Place purified Violet, then mix three more units.',
+    'Moving blocker active — wait for a clear vessel.',
+    'Seal all three clean targets with limited stock.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -236,7 +243,16 @@
       targetRequirements: { violet: 4 },
       vessels: [['', 4, 0], ['', 4, 0], ['', 4, 0]]
     },
-    { name: 'Twin Streams', par: 10, colours: ['R', 'B', 'Y'], vessels: [['RBYR', 4, 0], ['YRBR', 4, 0], ['BYBY', 4, 0], ['', 4, 0]] },
+    {
+      name: 'Prism Crossing',
+      par: 10,
+      colours: ['R', 'B', 'P'],
+      targetRequirements: { coral: 4, azure: 4, violet: 4 },
+      primaryStock: { red: 3, blue: 3, yellow: 1 },
+      movingBlockers: true,
+      distilBatchIndex: 4,
+      vessels: [['RBBR', 4, 0], ['BRRB', 4, 0], ['', 4, 0], ['', 4, 0], ['', 4, 0]]
+    },
     { name: 'Prism Triad', par: 10, colours: ['R', 'G', 'B'], vessels: [['RGBR', 4, 0], ['BRGB', 4, 0], ['GBRG', 4, 0], ['', 4, 0], ['', 4, 0]] },
     { name: 'Amber Balance', par: 13, colours: ['R', 'G', 'Y', 'B'], vessels: [['RGYB', 4, 0], ['BYGR', 4, 0], ['GBRY', 4, 0], ['YRGB', 4, 0], ['', 4, 0], ['', 4, 0]] },
     { name: 'Mini Condenser', par: 13, colours: ['R', 'G', 'Y', 'B'], vessels: [['BRGY', 4, 0], ['YBRG', 4, 0], ['GYBR', 4, 0], ['RGYB', 4, 0], ['', 4, 0], ['', 2, 0]] },
@@ -568,7 +584,13 @@
           name: bp.name,
           vessels,
           par: bp.par,
+          colourCount: bp.targetRequirements
+            ? Object.keys(bp.targetRequirements).length
+            : countColoursIn(vessels),
           targetRequirements: bp.targetRequirements || null,
+          primaryStock: bp.primaryStock || null,
+          movingBlockers: !!bp.movingBlockers,
+          distilBatchIndex: bp.distilBatchIndex,
           hasCondenser: vessels.some((vs) => vs.cap === 2),
           hasHidden: vessels.some((vs) => vs.layers.some((l) => l.hidden))
         };
@@ -1124,6 +1146,9 @@
     pendingMixContaminated: false,
     mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
     tutorialStep: null,
+    blockersEnabled: false,
+    blockedVesselIndex: -1,
+    blockerTimer: null,
     distiller: {
       batchIndex: 0,
       targetKey: 'violet',
@@ -1298,6 +1323,12 @@
     return set.size;
   }
 
+  function refreshTotalColours() {
+    state.totalColours = state.targetRequirements
+      ? state.targetRequirements.size
+      : countColoursIn(state.vessels);
+  }
+
   // Load a handcrafted campaign level
   function loadLevel(index) {
     const clamped = Math.max(0, Math.min(LEVELS.length - 1, index));
@@ -1345,29 +1376,39 @@
     state.targetRequirements = null;
     state.vessels = cloneVessels(generated.vessels);
     state.initialVessels = cloneVessels(generated.vessels);
-    state.totalColours = countColoursIn(state.vessels);
+    refreshTotalColours();
     resetRunState();
     showToast(`New ${cfg.label} reservoir ready`);
   }
 
   function resetRunState() {
     clearToast();
-    state.tutorialStep = state.mode === 'campaign' && state.levelIndex === 0
+    const level = state.mode === 'campaign' ? LEVELS[state.levelIndex] : null;
+    state.tutorialStep = level && state.levelIndex === 0
       ? 'signals'
-      : null;
+      : (level && state.levelIndex === 1 ? 'advanced-signals' : null);
+    if (state.blockerTimer !== null) clearInterval(state.blockerTimer);
+    state.blockerTimer = null;
+    state.blockersEnabled = !!(level && level.movingBlockers);
+    state.blockedVesselIndex = state.blockersEnabled ? 0 : -1;
     state.history = [];
     state.selected = null;
     state.selectedPrimary = null;
-    state.primaryStock = {
-      red: PRIMARY_CAPACITY,
-      blue: PRIMARY_CAPACITY,
-      yellow: PRIMARY_CAPACITY
-    };
+    state.primaryStock = level && level.primaryStock
+      ? { ...level.primaryStock }
+      : {
+          red: PRIMARY_CAPACITY,
+          blue: PRIMARY_CAPACITY,
+          yellow: PRIMARY_CAPACITY
+        };
     state.pendingMixColor = null;
     state.pendingMixContaminated = false;
     state.mixerPicks = [];
     state.moves = 0;
     if (state.tutorialStep === 'signals') createDistilBatch(0);
+    else if (state.tutorialStep === 'advanced-signals') {
+      createDistilBatch(level.distilBatchIndex);
+    }
     state.extraFlasksLeft = 1;
     state.usedExtraFlask = false;
     state.hintPair = null;
@@ -1381,6 +1422,7 @@
     els.deadlockBar.hidden = true;
     renderBoard(true);
     updateHUD();
+    startMovingBlockers();
   }
 
   function restartLevel() {
@@ -1523,6 +1565,55 @@
     }
   }
 
+  function isVesselBlocked(idx) {
+    return state.blockersEnabled && state.blockedVesselIndex === idx;
+  }
+
+  function rejectBlockedVessel(idx) {
+    if (!isVesselBlocked(idx)) return false;
+    sound.invalid();
+    shakeVessel(idx);
+    showToast(PHASE_15_MESSAGES[3]);
+    return true;
+  }
+
+  function renderMovingBlocker() {
+    els.board.querySelectorAll('.vessel-slot').forEach((slot) => {
+      const idx = Number(slot.dataset.index);
+      const blocked = isVesselBlocked(idx);
+      slot.classList.toggle('is-blocked', blocked);
+      const baseLabel = slot.dataset.baseAriaLabel;
+      slot.setAttribute(
+        'aria-label',
+        blocked ? `${baseLabel}, temporarily blocked by the moving shutter` : baseLabel
+      );
+      const badge = slot.querySelector('.moving-blocker-badge');
+      const beam = slot.querySelector('.moving-blocker-beam');
+      if (badge) badge.hidden = !blocked;
+      if (beam) beam.hidden = !blocked;
+    });
+  }
+
+  function startMovingBlockers() {
+    if (!state.blockersEnabled) return;
+    state.blockerTimer = setInterval(() => {
+      if (!state.blockersEnabled) return;
+      if (state.solved) {
+        clearInterval(state.blockerTimer);
+        state.blockerTimer = null;
+        return;
+      }
+      if (
+        state.menuOpen ||
+        (els.modalMixer && !els.modalMixer.hidden) ||
+        (els.modalDistiller && !els.modalDistiller.hidden) ||
+        (els.modalHelp && !els.modalHelp.hidden)
+      ) return;
+      state.blockedVesselIndex = (state.blockedVesselIndex + 1) % state.vessels.length;
+      renderMovingBlocker();
+    }, 1700);
+  }
+
   function createVesselElement(vs, idx) {
     const slot = document.createElement('button');
     slot.type = 'button';
@@ -1533,9 +1624,11 @@
     const distilled = isVesselDistilled(vs);
     const isCondenser = vs.cap === 2;
     const contaminated = hasContaminatedLiquid(vs);
+    const blocked = isVesselBlocked(idx);
     if (isCondenser) slot.classList.add('condenser');
     if (vs.layers.length > 0) slot.classList.add('has-liquid');
     if (contaminated) slot.classList.add('is-contaminated');
+    if (blocked) slot.classList.add('is-blocked');
     if (state.selected === idx) slot.classList.add('selected');
     if (distilled) {
       const cObj = COLOURS[vs.layers[0].color];
@@ -1561,13 +1654,23 @@
       }
     }
     if (contaminated) labelParts.push('contaminated liquid, cannot seal');
-    slot.setAttribute('aria-label', labelParts.join(', '));
+    slot.dataset.baseAriaLabel = labelParts.join(', ');
+    slot.setAttribute(
+      'aria-label',
+      blocked ? `${slot.dataset.baseAriaLabel}, temporarily blocked by the moving shutter` : slot.dataset.baseAriaLabel
+    );
 
     const shadow = document.createElement('span');
     shadow.className = 'vessel-shadow';
 
     const vessel = document.createElement('div');
     vessel.className = 'vessel';
+    const blocker = document.createElement('span');
+    blocker.className = 'moving-blocker-badge';
+    blocker.textContent = 'BLOCKED';
+    blocker.hidden = !blocked;
+    blocker.setAttribute('aria-hidden', 'true');
+    vessel.appendChild(blocker);
 
     const stopper = document.createElement('span');
     stopper.className = 'vessel-stopper';
@@ -1676,6 +1779,11 @@
 
     body.appendChild(ticks);
     body.appendChild(stack);
+    const beam = document.createElement('span');
+    beam.className = 'moving-blocker-beam';
+    beam.hidden = !blocked;
+    beam.setAttribute('aria-hidden', 'true');
+    body.appendChild(beam);
     vessel.appendChild(stopper);
     vessel.appendChild(badge);
     vessel.appendChild(rim);
@@ -1791,10 +1899,16 @@
       els.targetRackMessage.textContent = PHASE_12_MESSAGES[2];
     } else if (completedTargets > 0) {
       els.targetRackMessage.textContent = state.tutorialStep
-        ? PHASE_14_MESSAGES[4]
+        ? (state.tutorialStep.startsWith('advanced-') ? PHASE_15_MESSAGES[4] : PHASE_14_MESSAGES[4])
         : PHASE_11_MESSAGES[4];
     } else if (state.tutorialStep === 'signals') {
       els.targetRackMessage.textContent = PHASE_14_MESSAGES[0];
+    } else if (state.tutorialStep === 'advanced-signals') {
+      els.targetRackMessage.textContent = PHASE_15_MESSAGES[0];
+    } else if (state.tutorialStep === 'advanced-mix' && state.pendingMixColor) {
+      els.targetRackMessage.textContent = PHASE_15_MESSAGES[2];
+    } else if (state.tutorialStep === 'advanced-mix') {
+      els.targetRackMessage.textContent = PHASE_15_MESSAGES[4];
     } else if (state.tutorialStep === 'mixing' && state.pendingMixColor) {
       els.targetRackMessage.textContent = PHASE_14_MESSAGES[2];
     } else if (state.tutorialStep === 'mixing') {
@@ -2087,9 +2201,9 @@
 
   function openMixerModal() {
     if (state.solved) return;
-    if (state.tutorialStep === 'signals') {
+    if (state.tutorialStep === 'signals' || state.tutorialStep === 'advanced-signals') {
       sound.invalid();
-      showToast(PHASE_14_MESSAGES[0]);
+      showToast(state.tutorialStep === 'signals' ? PHASE_14_MESSAGES[0] : PHASE_15_MESSAGES[0]);
       return;
     }
     updateMixerModalUI();
@@ -2098,8 +2212,8 @@
   }
 
   function toggleMixerPick(key) {
-    if (state.tutorialStep === 'signals') {
-      showToast(PHASE_14_MESSAGES[0]);
+    if (state.tutorialStep === 'signals' || state.tutorialStep === 'advanced-signals') {
+      showToast(state.tutorialStep === 'signals' ? PHASE_14_MESSAGES[0] : PHASE_15_MESSAGES[0]);
       return;
     }
     const idx = state.mixerPicks.indexOf(key);
@@ -2129,8 +2243,8 @@
   }
 
   function commitMixedColour() {
-    if (state.tutorialStep === 'signals') {
-      showToast(PHASE_14_MESSAGES[0]);
+    if (state.tutorialStep === 'signals' || state.tutorialStep === 'advanced-signals') {
+      showToast(state.tutorialStep === 'signals' ? PHASE_14_MESSAGES[0] : PHASE_15_MESSAGES[0]);
       return;
     }
     const resultKey = state.mixerPicks.length >= 2
@@ -2191,6 +2305,7 @@
     const colourKey = state.pendingMixColor;
     const to = state.vessels[toIdx];
     if (!colourKey || !to) return;
+    if (rejectBlockedVessel(toIdx)) return;
     if (isVesselDistilled(to)) {
       sound.invalid();
       shakeVessel(toIdx);
@@ -2236,7 +2351,7 @@
       topLayer.contaminated = !!topLayer.contaminated || shouldContaminate;
       state.moves++;
       state.sessionMoves++;
-      state.totalColours = countColoursIn(state.vessels);
+      refreshTotalColours();
       state.pendingMixColor = null;
       state.pendingMixContaminated = false;
       state.lastPouredMeta = { to: toIdx, count: 1 };
@@ -2253,7 +2368,7 @@
       to.layers.push({ color: colourKey, hidden: false, contaminated: shouldContaminate });
       state.moves++;
       state.sessionMoves++;
-      state.totalColours = countColoursIn(state.vessels);
+      refreshTotalColours();
       state.pendingMixColor = null;
       state.pendingMixContaminated = false;
       state.lastPouredMeta = { to: toIdx, count: 1 };
@@ -2295,7 +2410,7 @@
       sound.invalid();
       showToast(state.tutorialStep === 'signals'
         ? PHASE_14_MESSAGES[0]
-        : PHASE_14_MESSAGES[3]);
+        : (state.tutorialStep.startsWith('advanced-') ? PHASE_15_MESSAGES[2] : PHASE_14_MESSAGES[3]));
       return;
     }
     const qty = state.primaryStock[key] || 0;
@@ -2337,6 +2452,7 @@
     const to = state.vessels[toIdx];
     const qty = state.primaryStock[key] || 0;
     if (!meta || !to) return;
+    if (rejectBlockedVessel(toIdx)) return;
     if (qty <= 0) {
       sound.invalid();
       showToast(PHASE_13_MESSAGES[4]);
@@ -2346,7 +2462,7 @@
       sound.invalid();
       showToast(state.tutorialStep === 'signals'
         ? PHASE_14_MESSAGES[0]
-        : PHASE_14_MESSAGES[3]);
+        : (state.tutorialStep.startsWith('advanced-') ? PHASE_15_MESSAGES[2] : PHASE_14_MESSAGES[3]));
       return;
     }
 
@@ -2606,6 +2722,8 @@
       }
 
       if (source.type === 'vessel') {
+        if (rejectBlockedVessel(source.index) ||
+            (target.type === 'vessel' && rejectBlockedVessel(target.index))) return;
         const from = state.vessels[source.index];
         const to = state.vessels[target.index];
         if (!from || !to || !canPour(from, to)) {
@@ -2621,6 +2739,7 @@
         state.selected = null;
         state.selectedPrimary = null;
         openMixerModal();
+        if (els.modalMixer.hidden) return;
         if (!state.mixerPicks.includes(source.key)) {
           toggleMixerPick(source.key);
         }
@@ -2699,6 +2818,7 @@
     if (state.solved) return;
     const target = state.vessels[idx];
     if (!target) return;
+    if (rejectBlockedVessel(idx)) return;
 
     // If a mixed colour from the Mixer Lab is armed, pour/blend it into the target vessel!
     if (state.pendingMixColor) {
@@ -2751,6 +2871,7 @@
   }
 
   function executePour(fromIdx, toIdx) {
+    if (rejectBlockedVessel(fromIdx) || rejectBlockedVessel(toIdx)) return;
     const from = state.vessels[fromIdx];
     const to = state.vessels[toIdx];
     const amt = pourAmount(from, to);
@@ -2899,6 +3020,14 @@
     }
     if (state.tutorialStep === 'signals') {
       showToast(PHASE_14_MESSAGES[0]);
+      return;
+    }
+    if (state.tutorialStep === 'advanced-signals') {
+      showToast(PHASE_15_MESSAGES[0]);
+      return;
+    }
+    if (state.tutorialStep === 'advanced-mix') {
+      showToast(state.pendingMixColor ? PHASE_15_MESSAGES[2] : PHASE_15_MESSAGES[4]);
       return;
     }
     if (state.tutorialStep === 'mixing') {
@@ -3166,9 +3295,9 @@
     if (d.pickedIds.length >= totalSignals) {
       d.signalsVerified = true;
       els.distilFeedback.className = 'distil-feedback is-good';
-      els.distilFeedback.textContent = state.tutorialStep
-        ? PHASE_14_MESSAGES[1]
-        : DISTIL_PHASE_MESSAGES[3];
+      els.distilFeedback.textContent = state.tutorialStep === 'advanced-signals'
+        ? PHASE_15_MESSAGES[1]
+        : (state.tutorialStep ? PHASE_14_MESSAGES[1] : DISTIL_PHASE_MESSAGES[3]);
       sound.reveal();
     } else {
       els.distilFeedback.className = 'distil-feedback';
@@ -3181,6 +3310,8 @@
     if (!els.modalDistiller) return;
     const d = state.distiller;
     const purity = d.pass === 0 ? 34 : (d.pass === 1 ? 68 : 100);
+    els.btnDistilNew.disabled = state.tutorialStep === 'signals' ||
+      state.tutorialStep === 'advanced-signals';
 
     els.distilPurityBadge.textContent = d.pass === 2
       ? (d.signalsVerified ? 'Signals Verified ✓' : 'Purity 100% · Pick Clues')
@@ -3372,12 +3503,15 @@
     state.pendingMixColor = resultKey;
     state.pendingMixContaminated = false;
     if (state.tutorialStep === 'signals') state.tutorialStep = 'mixing';
+    else if (state.tutorialStep === 'advanced-signals') state.tutorialStep = 'advanced-mix';
     els.modalDistiller.hidden = true;
     updateHUD();
     sound.select();
     showToast(state.tutorialStep === 'mixing'
       ? PHASE_14_MESSAGES[2]
-      : `Purified ${getMixDisplayName(resultKey)} ready — tap any vessel!`);
+      : (state.tutorialStep === 'advanced-mix'
+          ? PHASE_15_MESSAGES[2]
+          : `Purified ${getMixDisplayName(resultKey)} ready — tap any vessel!`));
   }
 
   function openLevelsModal() {
@@ -3399,7 +3533,7 @@
 
       btn.innerHTML = `
         <span class="lvl-num">${lvl.id}</span>
-        <span class="lvl-tags">${tagBits.length ? tagBits.join(' · ') : `${countColoursIn(lvl.vessels)}c`}</span>
+        <span class="lvl-tags">${tagBits.length ? tagBits.join(' · ') : `${lvl.colourCount || countColoursIn(lvl.vessels)}c`}</span>
         <span class="lvl-stars">${[1, 2, 3].map((n) => `<span class="${n <= stars ? 's-on' : ''}">★</span>`).join('')}</span>
       `;
       btn.addEventListener('click', () => {
