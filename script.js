@@ -138,9 +138,17 @@
     'Keep tainted layers out of target reservoirs.',
     'Undo or restart to clear contamination.'
   ];
+  const PHASE_13_MESSAGES = [
+    'Phase 13: Supplies are limited.',
+    'Each displayed count is stock remaining.',
+    'Primary pours and mixer recipes spend units.',
+    'Not enough reservoir stock for this transfer.',
+    'Reservoir empty — Undo or Restart to refill.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
+  const PRIMARY_CAPACITY = 4;
 
   // Exact Primary-Pigment Colour Mixing System
   // Red + Blue = Purple | Red + Yellow = Orange | Blue + Yellow = Green | R+B+Y = Bronze
@@ -999,6 +1007,7 @@
     primaryQtyRed: document.getElementById('primary-qty-red'),
     primaryQtyBlue: document.getElementById('primary-qty-blue'),
     primaryQtyYellow: document.getElementById('primary-qty-yellow'),
+    primaryBarLabel: document.getElementById('primary-bar-label'),
 
     btnMixer: document.getElementById('btn-mixer'),
     mixerBtnDrop: document.getElementById('mixer-btn-drop'),
@@ -1095,7 +1104,7 @@
     history: [],
     selected: null,
     selectedPrimary: null, // 'red' | 'blue' | 'yellow' | null
-    primaryStock: { red: 4, blue: 4, yellow: 4 },
+    primaryStock: { red: PRIMARY_CAPACITY, blue: PRIMARY_CAPACITY, yellow: PRIMARY_CAPACITY },
     pendingMixColor: null, // e.g. 'violet' | 'tangerine' | 'emerald' | 'bronze'
     pendingMixContaminated: false,
     mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
@@ -1324,7 +1333,11 @@
     state.history = [];
     state.selected = null;
     state.selectedPrimary = null;
-    state.primaryStock = { red: 4, blue: 4, yellow: 4 };
+    state.primaryStock = {
+      red: PRIMARY_CAPACITY,
+      blue: PRIMARY_CAPACITY,
+      yellow: PRIMARY_CAPACITY
+    };
     state.pendingMixColor = null;
     state.pendingMixContaminated = false;
     state.mixerPicks = [];
@@ -1511,9 +1524,16 @@
 
     const labelParts = [`Vessel ${idx + 1}`];
     if (isCondenser) labelParts.push('2-slot condenser');
-    if (distilled) labelParts.push(`distilled ${COLOURS[vs.layers[0].color].name}`);
-    else if (vs.layers.length === 0) labelParts.push('empty');
-    else labelParts.push(`${vs.layers.length}/${vs.cap} layers`);
+    if (vs.layers.length === 0) {
+      labelParts.push('empty');
+    } else {
+      labelParts.push(`${vs.layers.length} of ${vs.cap} units stored`);
+      if (distilled) {
+        labelParts.push(`distilled ${COLOURS[vs.layers[0].color].name}`);
+      } else {
+        labelParts.push(`${getTopRunLength(vs)} top units available to pour`);
+      }
+    }
     if (contaminated) labelParts.push('contaminated liquid, cannot seal');
     slot.setAttribute('aria-label', labelParts.join(', '));
 
@@ -1745,6 +1765,10 @@
       els.targetRackMessage.textContent = PHASE_12_MESSAGES[2];
     } else if (completedTargets > 0) {
       els.targetRackMessage.textContent = PHASE_11_MESSAGES[4];
+    } else if (Object.keys(PRIMARY_META).some(
+      (key) => state.primaryStock[key] < PRIMARY_META[key].max
+    )) {
+      els.targetRackMessage.textContent = PHASE_13_MESSAGES[1];
     } else if (state.moves > 0) {
       els.targetRackMessage.textContent = PHASE_9_MESSAGES[2];
     } else {
@@ -1807,12 +1831,30 @@
   }
 
   const PRIMARY_META = {
-    red: { label: 'Red', colourKey: 'coral', max: 4 },
-    blue: { label: 'Blue', colourKey: 'azure', max: 4 },
-    yellow: { label: 'Yellow', colourKey: 'amber', max: 4 }
+    red: { label: 'Red', colourKey: 'coral', max: PRIMARY_CAPACITY },
+    blue: { label: 'Blue', colourKey: 'azure', max: PRIMARY_CAPACITY },
+    yellow: { label: 'Yellow', colourKey: 'amber', max: PRIMARY_CAPACITY }
   };
 
+  function consumePrimaryStock(keys) {
+    const required = new Map();
+    for (const key of keys) {
+      if (!PRIMARY_META[key]) return false;
+      required.set(key, (required.get(key) || 0) + 1);
+    }
+    for (const [key, amount] of required) {
+      if ((state.primaryStock[key] || 0) < amount) return false;
+    }
+    for (const [key, amount] of required) {
+      state.primaryStock[key] -= amount;
+    }
+    return true;
+  }
+
   function updatePrimaryReservoirsUI() {
+    if (els.primaryBarLabel) {
+      els.primaryBarLabel.textContent = PHASE_13_MESSAGES[0];
+    }
     const map = {
       red: [els.primaryRed, els.primaryFillRed, els.primaryQtyRed],
       blue: [els.primaryBlue, els.primaryFillBlue, els.primaryQtyBlue],
@@ -1885,10 +1927,14 @@
 
     ['red', 'blue', 'yellow'].forEach((k) => {
       const qty = Math.max(0, state.primaryStock[k] || 0);
-      if (stockEls[k]) stockEls[k].textContent = `${qty}/4`;
+      if (stockEls[k]) stockEls[k].textContent = `${qty}/${PRIMARY_META[k].max}`;
       if (pickEls[k]) {
         const picked = state.mixerPicks.includes(k);
         pickEls[k].setAttribute('aria-pressed', String(picked));
+        pickEls[k].setAttribute(
+          'aria-label',
+          `${PRIMARY_META[k].label} mixer input, ${qty} of ${PRIMARY_META[k].max} units remaining`
+        );
         pickEls[k].disabled = qty <= 0 && !picked;
       }
     });
@@ -1980,7 +2026,7 @@
     if (!picks.every((key) => (state.primaryStock[key] || 0) > 0)) {
       return {
         valid: false,
-        message: 'Not enough primary colour units for this mixture.',
+        message: PHASE_13_MESSAGES[3],
         feedbackClass: 'is-bad',
         requiredUnits
       };
@@ -2019,7 +2065,7 @@
     } else {
       if ((state.primaryStock[key] || 0) <= 0) {
         sound.invalid();
-        showToast(`${PRIMARY_META[key].label} reservoir is empty`);
+        showToast(PHASE_13_MESSAGES[4]);
         return;
       }
       state.mixerPicks.push(key);
@@ -2034,7 +2080,7 @@
     sound.reveal();
     updateMixerModalUI();
     if (valid.length < recipeList.length) {
-      showToast('Some primary colours are empty — Undo or Restart to refill');
+      showToast(PHASE_13_MESSAGES[3]);
     }
   }
 
@@ -2051,6 +2097,14 @@
       sound.invalid();
       return;
     }
+    if (!state.mixerPicks.every((key) => (state.primaryStock[key] || 0) > 0)) {
+      if (els.mixerFeedback) {
+        els.mixerFeedback.textContent = PHASE_13_MESSAGES[3];
+        els.mixerFeedback.className = 'mixer-feedback is-bad';
+      }
+      sound.invalid();
+      return;
+    }
 
     // Snapshot BEFORE consuming primary ingredients so Undo refunds them cleanly!
     state.history.push({
@@ -2062,9 +2116,16 @@
       pendingMixContaminated: state.pendingMixContaminated
     });
 
-    state.mixerPicks.forEach((k) => {
-      state.primaryStock[k] = Math.max(0, state.primaryStock[k] - 1);
-    });
+    if (!consumePrimaryStock(state.mixerPicks)) {
+      state.history.pop();
+      if (els.mixerFeedback) {
+        els.mixerFeedback.textContent = PHASE_13_MESSAGES[3];
+        els.mixerFeedback.className = 'mixer-feedback is-bad';
+      }
+      sound.invalid();
+      updateMixerModalUI();
+      return;
+    }
     state.selectedPrimary = null;
     state.selected = null;
     state.pendingMixColor = resultKey;
@@ -2075,7 +2136,7 @@
     updateHUD();
     showToast(validation.contaminated
       ? `${PHASE_12_MESSAGES[1]} ${PHASE_12_MESSAGES[4]}`
-      : `${getMixDisplayName(resultKey)} unit ready — target requires ${validation.requiredUnits}`);
+      : `${getMixDisplayName(resultKey)} ready — target ${validation.requiredUnits} units. ${PHASE_13_MESSAGES[2]}`);
   }
 
   function dispensePendingMixToVessel(toIdx) {
@@ -2192,7 +2253,7 @@
         btn.classList.add('invalid-shake');
       }
       sound.invalid();
-      showToast(`${meta.label} reservoir is empty — Undo or Restart to refill`);
+      showToast(PHASE_13_MESSAGES[4]);
       return;
     }
 
@@ -2220,7 +2281,12 @@
     const meta = PRIMARY_META[key];
     const to = state.vessels[toIdx];
     const qty = state.primaryStock[key] || 0;
-    if (!meta || !to || qty <= 0) return;
+    if (!meta || !to) return;
+    if (qty <= 0) {
+      sound.invalid();
+      showToast(PHASE_13_MESSAGES[4]);
+      return;
+    }
 
     if (isVesselDistilled(to)) {
       sound.invalid();
@@ -2269,6 +2335,14 @@
       pendingMixContaminated: state.pendingMixContaminated
     });
 
+    if (!consumePrimaryStock([key])) {
+      state.history.pop();
+      sound.invalid();
+      showToast(PHASE_13_MESSAGES[3]);
+      updatePrimaryReservoirsUI();
+      return;
+    }
+
     let toastMsg = '';
     let burstColour = colourObj;
     if (shouldMix) {
@@ -2286,7 +2360,6 @@
         : `Added ${meta.label} (${qty - 1}/${meta.max} left)`;
     }
 
-    state.primaryStock[key] = qty - 1;
     state.moves++;
     state.sessionMoves++;
     state.totalColours = countColoursIn(state.vessels);
