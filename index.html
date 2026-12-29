@@ -532,6 +532,18 @@
             <span class="pt-qty" id="mixer-btn-label">Blend</span>
           </span>
         </button>
+
+        <button class="primary-tank tank-distil-btn" id="btn-distiller" type="button" aria-label="Open Distillation Signal Filter">
+          <span class="distil-btn-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M4 5h16l-6.2 7.2V18l-3.6 1.8v-7.6L4 5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="pt-info">
+            <span class="pt-name">Distil</span>
+            <span class="pt-qty" id="distiller-btn-label">Filter</span>
+          </span>
+        </button>
       </div>
     </section>
 
@@ -869,6 +881,99 @@
       <div class="modal-actions mixer-actions">
         <button class="btn-secondary" id="btn-mixer-clear" type="button">Clear</button>
         <button class="btn-primary" id="btn-mixer-use" type="button" disabled>Use Mixed Colour</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Distillation Signal Filter Chamber Modal -->
+  <div class="modal-backdrop" id="modal-distiller" hidden>
+    <div class="modal-card distiller-card" role="dialog" aria-modal="true" aria-labelledby="distiller-title">
+      <div class="modal-head">
+        <div>
+          <span class="instructions-kicker">Distillation Mechanism</span>
+          <h2 class="modal-title" id="distiller-title">Signal Filter Chamber</h2>
+          <p class="modal-sub">Filter noisy colour clues into pure signals, then identify the true blend.</p>
+        </div>
+        <button class="icon-btn close-btn" id="btn-close-distiller" type="button" aria-label="Close distiller">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="distiller-layout">
+        <!-- Left: Input Noisy Clue Chamber & Filter Controls -->
+        <div class="distil-chamber">
+          <div class="chamber-top-row">
+            <span class="chamber-title">Noisy Colour Clue Feed</span>
+            <span class="purity-pill mono" id="distil-purity-badge">Purity 34%</span>
+          </div>
+
+          <div class="purity-bar-track" aria-hidden="true">
+            <div class="purity-bar-fill" id="distil-purity-bar" style="width: 34%;"></div>
+          </div>
+
+          <!-- Animated Noisy Clue Chips -> Usable Signals -->
+          <div class="clue-stream-box" id="distil-clue-stream" aria-live="polite"></div>
+
+          <div class="filter-action-row">
+            <button class="btn-primary distil-run-btn" id="btn-distil-filter" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 5h16l-6.2 7.2V18l-3.6 1.8v-7.6L4 5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
+              <span id="btn-distil-filter-label">Run Filter (Pass 1/2)</span>
+            </button>
+            <button class="btn-secondary distil-new-btn" id="btn-distil-new" type="button" title="Generate new noisy clue batch">New</button>
+          </div>
+
+          <!-- Clean Extracted Signal Summary & Combination Guesser -->
+          <div class="signal-identify-box">
+            <div class="chamber-title" id="distil-identify-prompt">Filter the clues to unlock colour signals</div>
+            <div class="extracted-signals" id="distil-extracted"></div>
+            <div class="combo-choices" id="distil-choices" role="group" aria-label="Identify the colour combination">
+              <button class="choice-pill" data-choice="violet" type="button" disabled>
+                <span class="rc-dot" style="background:#8b5cf6"></span>Purple
+              </button>
+              <button class="choice-pill" data-choice="tangerine" type="button" disabled>
+                <span class="rc-dot" style="background:#f97316"></span>Orange
+              </button>
+              <button class="choice-pill" data-choice="emerald" type="button" disabled>
+                <span class="rc-dot" style="background:#10b981"></span>Green
+              </button>
+              <button class="choice-pill" data-choice="bronze" type="button" disabled>
+                <span class="rc-dot" style="background:#92400e"></span>Bronze
+              </button>
+            </div>
+            <div class="distil-feedback" id="distil-feedback" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Right: Separate Purified Result Container -->
+        <aside class="distil-output-chamber" aria-label="Purified result container">
+          <span class="output-label">Purified Result Container</span>
+
+          <div class="output-flask-wrap">
+            <div class="output-stopper" id="distil-output-stopper"></div>
+            <div class="output-check" id="distil-output-check" aria-hidden="true">✓</div>
+            <div class="output-rim"></div>
+            <div class="output-body" id="distil-output-body">
+              <div class="output-liquid" id="distil-output-liquid">
+                <div class="m-wave"></div>
+                <span class="m-bub b1"></span>
+                <span class="m-bub b2"></span>
+              </div>
+              <span class="output-empty-hint" id="distil-output-hint">Awaiting Signal</span>
+            </div>
+            <div class="output-base"></div>
+          </div>
+
+          <div class="output-meta">
+            <strong class="output-color-name" id="distil-output-name">—</strong>
+            <span class="output-formula mono" id="distil-output-formula">Noise unresolved</span>
+          </div>
+
+          <button class="btn-primary full-width distil-apply-btn" id="btn-distil-apply" type="button" disabled>Send to Board</button>
+        </aside>
       </div>
     </div>
   </div>

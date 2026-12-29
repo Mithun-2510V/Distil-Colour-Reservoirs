@@ -979,6 +979,29 @@
     btnMixerClear: document.getElementById('btn-mixer-clear'),
     btnMixerUse: document.getElementById('btn-mixer-use'),
 
+    btnDistiller: document.getElementById('btn-distiller'),
+    distillerBtnLabel: document.getElementById('distiller-btn-label'),
+    modalDistiller: document.getElementById('modal-distiller'),
+    btnCloseDistiller: document.getElementById('btn-close-distiller'),
+    distilPurityBadge: document.getElementById('distil-purity-badge'),
+    distilPurityBar: document.getElementById('distil-purity-bar'),
+    distilClueStream: document.getElementById('distil-clue-stream'),
+    btnDistilFilter: document.getElementById('btn-distil-filter'),
+    btnDistilFilterLabel: document.getElementById('btn-distil-filter-label'),
+    btnDistilNew: document.getElementById('btn-distil-new'),
+    distilIdentifyPrompt: document.getElementById('distil-identify-prompt'),
+    distilExtracted: document.getElementById('distil-extracted'),
+    distilChoices: document.getElementById('distil-choices'),
+    distilFeedback: document.getElementById('distil-feedback'),
+    distilOutputStopper: document.getElementById('distil-output-stopper'),
+    distilOutputCheck: document.getElementById('distil-output-check'),
+    distilOutputBody: document.getElementById('distil-output-body'),
+    distilOutputLiquid: document.getElementById('distil-output-liquid'),
+    distilOutputHint: document.getElementById('distil-output-hint'),
+    distilOutputName: document.getElementById('distil-output-name'),
+    distilOutputFormula: document.getElementById('distil-output-formula'),
+    btnDistilApply: document.getElementById('btn-distil-apply'),
+
     btnDeadlockUndo: document.getElementById('btn-deadlock-undo'),
     btnDeadlockFlask: document.getElementById('btn-deadlock-flask'),
     btnDeadlockRestart: document.getElementById('btn-deadlock-restart'),
@@ -1034,6 +1057,15 @@
     primaryStock: { red: 4, blue: 4, yellow: 4 },
     pendingMixColor: null, // e.g. 'violet' | 'tangerine' | 'emerald' | 'bronze'
     mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
+    distiller: {
+      batchIndex: 0,
+      targetKey: 'violet',
+      signals: ['red', 'blue'],
+      clues: [],
+      pass: 0, // 0 = noisy, 1 = coarse filtered, 2 = pure signal
+      identified: false,
+      resultKey: null
+    },
     moves: 0,
     extraFlasksLeft: 1,
     usedExtraFlask: false,
@@ -1106,6 +1138,7 @@
     els.modalWin.hidden = true;
     els.modalLevels.hidden = true;
     els.modalExit.hidden = true;
+    if (els.modalDistiller) els.modalDistiller.hidden = true;
     els.mainMenu.classList.remove('is-hidden');
     els.appShell.classList.add('is-hidden-behind-menu');
   }
@@ -2297,6 +2330,218 @@
   // ------------------------------------------------------------------------
   // 10. Level Select Sheet Rendering
   // ------------------------------------------------------------------------
+  // ------------------------------------------------------------------------
+  // 9b. Distillation Signal Filter Mechanism (Noisy Clues -> Purified Output)
+  // ------------------------------------------------------------------------
+  const DISTIL_RECIPES = [
+    { targetKey: 'violet', signals: ['red', 'blue'], noiseLabels: ['~static', '?dust', '~glare', '?mist'] },
+    { targetKey: 'tangerine', signals: ['red', 'yellow'], noiseLabels: ['~haze', '?ash', '~spark', '?blur'] },
+    { targetKey: 'emerald', signals: ['blue', 'yellow'], noiseLabels: ['~fog', '?echo', '~drift', '?smog'] },
+    { targetKey: 'bronze', signals: ['red', 'blue', 'yellow'], noiseLabels: ['~static', '?silt', '~flare', '?cloud'] }
+  ];
+
+  function createDistilBatch(nextIndex) {
+    const idx = typeof nextIndex === 'number'
+      ? nextIndex % DISTIL_RECIPES.length
+      : (state.distiller.batchIndex + 1) % DISTIL_RECIPES.length;
+    const recipe = DISTIL_RECIPES[idx];
+    const clues = [];
+
+    // Real strong colour signal chips
+    recipe.signals.forEach((sig, sIdx) => {
+      clues.push({ kind: 'signal', primary: sig, label: PRIMARY_META[sig].label, stage: 99, id: `s-${sIdx}-a` });
+      clues.push({ kind: 'signal', primary: sig, label: PRIMARY_META[sig].label, stage: 99, id: `s-${sIdx}-b` });
+    });
+
+    // Noisy distractor chips removed at Pass 1 (heavy static) and Pass 2 (fine outliers)
+    clues.push({ kind: 'noise', label: recipe.noiseLabels[0], stage: 1, id: 'n-1' });
+    clues.push({ kind: 'noise', label: recipe.noiseLabels[1], stage: 1, id: 'n-2' });
+    clues.push({ kind: 'noise', label: recipe.noiseLabels[2], stage: 2, id: 'n-3' });
+    clues.push({ kind: 'noise', label: recipe.noiseLabels[3], stage: 2, id: 'n-4' });
+
+    // Deterministic interleave shuffle so signals & noise look authentically mixed
+    const rng = mulberry32(4201 + idx * 913 + state.moves * 17);
+    shuffleArray(clues, rng);
+
+    state.distiller = {
+      batchIndex: idx,
+      targetKey: recipe.targetKey,
+      signals: [...recipe.signals],
+      clues,
+      pass: 0,
+      identified: false,
+      resultKey: null
+    };
+  }
+
+  function renderDistillerUI() {
+    if (!els.modalDistiller) return;
+    const d = state.distiller;
+    const purity = d.pass === 0 ? 34 : (d.pass === 1 ? 68 : 100);
+
+    els.distilPurityBadge.textContent = d.pass === 2 ? 'Purity 100% · Pure' : `Purity ${purity}%`;
+    els.distilPurityBadge.classList.toggle('is-pure', d.pass === 2);
+    els.distilPurityBar.style.width = `${purity}%`;
+
+    // Render clue stream chips
+    els.distilClueStream.innerHTML = '';
+    d.clues.forEach((chip) => {
+      const span = document.createElement('span');
+      span.className = 'clue-chip';
+      if (chip.kind === 'noise') {
+        span.classList.add('is-noise');
+        if (d.pass >= chip.stage) span.classList.add('is-filtered-out');
+        span.textContent = chip.label;
+      } else {
+        const cObj = COLOURS[PRIMARY_META[chip.primary].colourKey];
+        span.style.setProperty('--cc-accent', cObj.accent);
+        span.style.setProperty('--cc-glow', cObj.glow);
+        span.style.setProperty('--cc-soft', cObj.glow.replace('0.42', '0.16').replace('0.45', '0.16'));
+        if (d.pass === 2) span.classList.add('is-signal-locked');
+        span.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span>${chip.label}`;
+      }
+      els.distilClueStream.appendChild(span);
+    });
+
+    // Update filter button state
+    if (d.pass === 0) {
+      els.btnDistilFilter.disabled = false;
+      els.btnDistilFilterLabel.textContent = 'Run Filter (Pass 1/2)';
+    } else if (d.pass === 1) {
+      els.btnDistilFilter.disabled = false;
+      els.btnDistilFilterLabel.textContent = 'Refine Signal (Pass 2/2)';
+    } else {
+      els.btnDistilFilter.disabled = true;
+      els.btnDistilFilterLabel.textContent = 'Signal Purified ✓';
+    }
+
+    // Extracted signals & choice buttons
+    els.distilExtracted.innerHTML = '';
+    const choiceBtns = els.distilChoices.querySelectorAll('.choice-pill');
+    if (d.pass < 2) {
+      els.distilIdentifyPrompt.textContent = d.pass === 0
+        ? 'Run distillation twice to strip all noise'
+        : 'One more pass to isolate the clean colour signals';
+      choiceBtns.forEach((b) => {
+        b.disabled = true;
+        b.classList.remove('is-correct', 'is-wrong');
+      });
+    } else {
+      els.distilIdentifyPrompt.textContent = d.identified
+        ? 'Verified combination sealed in result container:'
+        : 'Identify the resulting colour combination:';
+      d.signals.forEach((sig) => {
+        const cObj = COLOURS[PRIMARY_META[sig].colourKey];
+        const b = document.createElement('span');
+        b.className = 'sig-badge';
+        b.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span>2× ${PRIMARY_META[sig].label}`;
+        els.distilExtracted.appendChild(b);
+      });
+      choiceBtns.forEach((b) => {
+        b.disabled = d.identified;
+        if (!d.identified) b.classList.remove('is-correct');
+      });
+    }
+
+    // Separate Purified Result Container visuals
+    if (d.identified && d.resultKey) {
+      const mc = COLOURS[d.resultKey];
+      const name = getMixDisplayName(d.resultKey);
+      const formula = d.signals.map((s) => PRIMARY_META[s].label).join(' + ');
+      els.distilOutputBody.style.setProperty('--out-accent', mc.accent);
+      els.distilOutputLiquid.style.setProperty('--out-h', '84%');
+      els.distilOutputLiquid.style.setProperty('--out-top', mc.top);
+      els.distilOutputLiquid.style.setProperty('--out-mid', mc.mid);
+      els.distilOutputLiquid.style.setProperty('--out-bot', mc.bot);
+      els.distilOutputHint.classList.add('hidden');
+      els.distilOutputStopper.classList.add('sealed');
+      els.distilOutputCheck.classList.add('visible');
+      els.distilOutputName.textContent = name;
+      els.distilOutputName.style.color = mc.accent;
+      els.distilOutputFormula.textContent = `${formula} → ${name}`;
+      els.btnDistilApply.disabled = false;
+      els.btnDistilApply.textContent = `Send ${name} to Board`;
+      if (els.distillerBtnLabel) els.distillerBtnLabel.textContent = 'Pure!';
+    } else {
+      els.distilOutputBody.style.setProperty('--out-accent', 'var(--glass-border-strong)');
+      els.distilOutputLiquid.style.setProperty('--out-h', d.pass === 1 ? '18%' : (d.pass === 2 ? '34%' : '0%'));
+      els.distilOutputLiquid.style.setProperty('--out-top', '#cbd5e1');
+      els.distilOutputLiquid.style.setProperty('--out-mid', '#94a3b8');
+      els.distilOutputLiquid.style.setProperty('--out-bot', '#64748b');
+      els.distilOutputHint.classList.toggle('hidden', d.pass > 0);
+      els.distilOutputStopper.classList.remove('sealed');
+      els.distilOutputCheck.classList.remove('visible');
+      els.distilOutputName.textContent = d.pass === 2 ? 'Ready to ID' : '—';
+      els.distilOutputName.style.color = 'var(--ink-primary)';
+      els.distilOutputFormula.textContent = d.pass === 2 ? 'Choose matching blend' : 'Noise unresolved';
+      els.btnDistilApply.disabled = true;
+      els.btnDistilApply.textContent = 'Send to Board';
+      if (els.distillerBtnLabel) els.distillerBtnLabel.textContent = 'Filter';
+    }
+  }
+
+  function openDistillerModal() {
+    if (state.solved) return;
+    if (!state.distiller.clues || state.distiller.clues.length === 0) {
+      createDistilBatch(0);
+    }
+    els.distilFeedback.textContent = '';
+    els.distilFeedback.className = 'distil-feedback';
+    renderDistillerUI();
+    els.modalDistiller.hidden = false;
+    sound.select();
+  }
+
+  function runDistilFilterPass() {
+    const d = state.distiller;
+    if (d.pass >= 2) return;
+    d.pass++;
+    sound.reveal();
+    els.distilFeedback.className = 'distil-feedback';
+    els.distilFeedback.textContent = d.pass === 1
+      ? 'Coarse filter removed heavy static noise.'
+      : '100% pure! Pick the matching colour combination below.';
+    renderDistillerUI();
+  }
+
+  function handleDistilGuess(choiceKey, btnEl) {
+    const d = state.distiller;
+    if (d.pass < 2 || d.identified) return;
+
+    if (choiceKey === d.targetKey) {
+      d.identified = true;
+      d.resultKey = d.targetKey;
+      if (btnEl) btnEl.classList.add('is-correct');
+      els.distilFeedback.className = 'distil-feedback is-good';
+      els.distilFeedback.textContent = `Exact match! ${getMixDisplayName(d.resultKey)} collected in the Result Container.`;
+      sound.distil();
+      renderDistillerUI();
+    } else {
+      if (btnEl) {
+        btnEl.classList.remove('is-wrong');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('is-wrong');
+      }
+      els.distilFeedback.className = 'distil-feedback is-bad';
+      const names = d.signals.map((s) => PRIMARY_META[s].label).join(' + ');
+      els.distilFeedback.textContent = `Not quite — combine ${names} and try again.`;
+      sound.invalid();
+    }
+  }
+
+  function sendDistilledResultToBoard() {
+    const d = state.distiller;
+    if (!d.identified || !d.resultKey) return;
+    const resultKey = d.resultKey;
+    state.selected = null;
+    state.selectedPrimary = null;
+    state.pendingMixColor = resultKey;
+    els.modalDistiller.hidden = true;
+    updateHUD();
+    sound.select();
+    showToast(`Purified ${getMixDisplayName(resultKey)} ready — tap any vessel!`);
+  }
+
   function openLevelsModal() {
     const solvedCount = LEVELS.filter((l) => (state.progress.stars[l.id] || 0) > 0).length;
     els.levelsSummary.textContent = `${solvedCount} / ${LEVELS.length} distilled`;
@@ -2449,6 +2694,25 @@
       });
     });
 
+    // Distillation Signal Filter Chamber controls
+    els.btnDistiller.addEventListener('click', openDistillerModal);
+    els.btnCloseDistiller.addEventListener('click', () => (els.modalDistiller.hidden = true));
+    els.modalDistiller.addEventListener('click', (e) => {
+      if (e.target === els.modalDistiller) els.modalDistiller.hidden = true;
+    });
+    els.btnDistilFilter.addEventListener('click', runDistilFilterPass);
+    els.btnDistilNew.addEventListener('click', () => {
+      createDistilBatch();
+      els.distilFeedback.textContent = 'New noisy colour clue batch loaded.';
+      els.distilFeedback.className = 'distil-feedback';
+      sound.undo();
+      renderDistillerUI();
+    });
+    els.distilChoices.querySelectorAll('.choice-pill').forEach((btn) => {
+      btn.addEventListener('click', () => handleDistilGuess(btn.dataset.choice, btn));
+    });
+    els.btnDistilApply.addEventListener('click', sendDistilledResultToBoard);
+
     els.btnDeadlockUndo.addEventListener('click', undoMove);
     els.btnDeadlockFlask.addEventListener('click', addExtraFlask);
     els.btnDeadlockRestart.addEventListener('click', restartLevel);
@@ -2478,6 +2742,7 @@
         els.modalLevels.hidden = true;
         els.modalExit.hidden = true;
         els.modalMixer.hidden = true;
+        els.modalDistiller.hidden = true;
         if (!state.menuOpen && (state.selected !== null || state.selectedPrimary !== null || state.pendingMixColor !== null)) {
           state.selected = null;
           state.selectedPrimary = null;
@@ -2487,7 +2752,7 @@
         }
         return;
       }
-      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden || !els.modalMixer.hidden;
+      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden || !els.modalMixer.hidden || !els.modalDistiller.hidden;
       if (state.menuOpen) {
         if (!anyModalOpen) {
           if (e.key === 'Enter') startGameFromMenu();
@@ -2539,6 +2804,12 @@
       selectedPrimary: state.selectedPrimary,
       pendingMixColor: state.pendingMixColor,
       primaryStock: { ...state.primaryStock },
+      distiller: {
+        targetKey: state.distiller.targetKey,
+        pass: state.distiller.pass,
+        identified: state.distiller.identified,
+        resultKey: state.distiller.resultKey
+      },
       vessels: state.vessels.map((vs) => ({
         cap: vs.cap,
         layers: vs.layers.map((l) => (l.hidden ? `?${l.color}` : l.color))
