@@ -145,6 +145,13 @@
     'Not enough reservoir stock for this transfer.',
     'Reservoir empty — Undo or Restart to refill.'
   ];
+  const PHASE_14_MESSAGES = [
+    'Phase 14: Open Distil and filter the clues.',
+    'Red + Blue signals make Purple.',
+    'Place purified Purple, then mix three more units.',
+    'Use Mixer: Red + Blue → Purple.',
+    'One target sealed — beginner blend complete!'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -220,9 +227,15 @@
     return arr;
   }
 
-  // Exact verified balanced curated levels (4 layers per filled vessel, 4 units per colour)
+  // Handcrafted tutorial/puzzle levels and solver-verified generated blueprints.
   const LEVEL_BLUEPRINTS = [
-    { name: 'First Drop', par: 5, colours: ['R', 'B'], vessels: [['RBBR', 4, 0], ['BRRB', 4, 0], ['', 4, 0]] },
+    {
+      name: 'First Blend',
+      par: 4,
+      colours: ['P'],
+      targetRequirements: { violet: 4 },
+      vessels: [['', 4, 0], ['', 4, 0], ['', 4, 0]]
+    },
     { name: 'Twin Streams', par: 10, colours: ['R', 'B', 'Y'], vessels: [['RBYR', 4, 0], ['YRBR', 4, 0], ['BYBY', 4, 0], ['', 4, 0]] },
     { name: 'Prism Triad', par: 10, colours: ['R', 'G', 'B'], vessels: [['RGBR', 4, 0], ['BRGB', 4, 0], ['GBRG', 4, 0], ['', 4, 0], ['', 4, 0]] },
     { name: 'Amber Balance', par: 13, colours: ['R', 'G', 'Y', 'B'], vessels: [['RGYB', 4, 0], ['BYGR', 4, 0], ['GBRY', 4, 0], ['YRGB', 4, 0], ['', 4, 0], ['', 4, 0]] },
@@ -555,6 +568,7 @@
           name: bp.name,
           vessels,
           par: bp.par,
+          targetRequirements: bp.targetRequirements || null,
           hasCondenser: vessels.some((vs) => vs.cap === 2),
           hasHidden: vessels.some((vs) => vs.layers.some((l) => l.hidden))
         };
@@ -1101,6 +1115,7 @@
     par: 0,
     vessels: [],
     initialVessels: [],
+    targetRequirements: null,
     history: [],
     selected: null,
     selectedPrimary: null, // 'red' | 'blue' | 'yellow' | null
@@ -1108,6 +1123,7 @@
     pendingMixColor: null, // e.g. 'violet' | 'tangerine' | 'emerald' | 'bronze'
     pendingMixContaminated: false,
     mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
+    tutorialStep: null,
     distiller: {
       batchIndex: 0,
       targetKey: 'violet',
@@ -1290,9 +1306,14 @@
     state.levelIndex = clamped;
     state.levelName = def.name;
     state.par = def.par;
+    state.targetRequirements = def.targetRequirements
+      ? new Map(Object.entries(def.targetRequirements).map(([key, units]) => [key, Number(units)]))
+      : null;
     state.vessels = cloneVessels(def.vessels);
     state.initialVessels = cloneVessels(def.vessels);
-    state.totalColours = countColoursIn(state.vessels);
+    state.totalColours = state.targetRequirements
+      ? state.targetRequirements.size
+      : countColoursIn(state.vessels);
     state.progress.currentLevel = clamped;
     resetRunState();
     saveProgress();
@@ -1321,6 +1342,7 @@
     state.mode = 'random';
     state.levelName = `${cfg.label} Mix`;
     state.par = generated.par;
+    state.targetRequirements = null;
     state.vessels = cloneVessels(generated.vessels);
     state.initialVessels = cloneVessels(generated.vessels);
     state.totalColours = countColoursIn(state.vessels);
@@ -1330,6 +1352,9 @@
 
   function resetRunState() {
     clearToast();
+    state.tutorialStep = state.mode === 'campaign' && state.levelIndex === 0
+      ? 'signals'
+      : null;
     state.history = [];
     state.selected = null;
     state.selectedPrimary = null;
@@ -1342,6 +1367,7 @@
     state.pendingMixContaminated = false;
     state.mixerPicks = [];
     state.moves = 0;
+    if (state.tutorialStep === 'signals') createDistilBatch(0);
     state.extraFlasksLeft = 1;
     state.usedExtraFlask = false;
     state.hintPair = null;
@@ -1764,7 +1790,15 @@
     if (state.vessels.some(hasContaminatedLiquid)) {
       els.targetRackMessage.textContent = PHASE_12_MESSAGES[2];
     } else if (completedTargets > 0) {
-      els.targetRackMessage.textContent = PHASE_11_MESSAGES[4];
+      els.targetRackMessage.textContent = state.tutorialStep
+        ? PHASE_14_MESSAGES[4]
+        : PHASE_11_MESSAGES[4];
+    } else if (state.tutorialStep === 'signals') {
+      els.targetRackMessage.textContent = PHASE_14_MESSAGES[0];
+    } else if (state.tutorialStep === 'mixing' && state.pendingMixColor) {
+      els.targetRackMessage.textContent = PHASE_14_MESSAGES[2];
+    } else if (state.tutorialStep === 'mixing') {
+      els.targetRackMessage.textContent = PHASE_14_MESSAGES[3];
     } else if (Object.keys(PRIMARY_META).some(
       (key) => state.primaryStock[key] < PRIMARY_META[key].max
     )) {
@@ -1777,6 +1811,7 @@
   }
 
   function getTargetRequirements() {
+    if (state.targetRequirements) return new Map(state.targetRequirements);
     const requiredByColour = new Map();
     state.initialVessels.forEach((vessel) => {
       vessel.layers.forEach((layer) => {
@@ -2052,12 +2087,21 @@
 
   function openMixerModal() {
     if (state.solved) return;
+    if (state.tutorialStep === 'signals') {
+      sound.invalid();
+      showToast(PHASE_14_MESSAGES[0]);
+      return;
+    }
     updateMixerModalUI();
     els.modalMixer.hidden = false;
     sound.select();
   }
 
   function toggleMixerPick(key) {
+    if (state.tutorialStep === 'signals') {
+      showToast(PHASE_14_MESSAGES[0]);
+      return;
+    }
     const idx = state.mixerPicks.indexOf(key);
     if (idx >= 0) {
       state.mixerPicks.splice(idx, 1);
@@ -2085,6 +2129,10 @@
   }
 
   function commitMixedColour() {
+    if (state.tutorialStep === 'signals') {
+      showToast(PHASE_14_MESSAGES[0]);
+      return;
+    }
     const resultKey = state.mixerPicks.length >= 2
       ? resolveMixedColourKey(state.mixerPicks)
       : null;
@@ -2243,6 +2291,13 @@
       showToast(PHASE_12_MESSAGES[4]);
       return;
     }
+    if (state.tutorialStep) {
+      sound.invalid();
+      showToast(state.tutorialStep === 'signals'
+        ? PHASE_14_MESSAGES[0]
+        : PHASE_14_MESSAGES[3]);
+      return;
+    }
     const qty = state.primaryStock[key] || 0;
 
     if (qty <= 0) {
@@ -2285,6 +2340,13 @@
     if (qty <= 0) {
       sound.invalid();
       showToast(PHASE_13_MESSAGES[4]);
+      return;
+    }
+    if (state.tutorialStep) {
+      sound.invalid();
+      showToast(state.tutorialStep === 'signals'
+        ? PHASE_14_MESSAGES[0]
+        : PHASE_14_MESSAGES[3]);
       return;
     }
 
@@ -2835,6 +2897,14 @@
       showToast(PHASE_12_MESSAGES[4]);
       return;
     }
+    if (state.tutorialStep === 'signals') {
+      showToast(PHASE_14_MESSAGES[0]);
+      return;
+    }
+    if (state.tutorialStep === 'mixing') {
+      showToast(state.pendingMixColor ? PHASE_14_MESSAGES[2] : PHASE_14_MESSAGES[3]);
+      return;
+    }
     const legal = getLegalMoves(state.vessels);
     if (legal.length === 0) {
       els.deadlockBar.hidden = false;
@@ -2950,10 +3020,7 @@
         { primary: 'red', type: 'DROP', label: 'Red drop' },
         { primary: 'blue', type: 'HINT', label: 'Blue tone' }
       ],
-      decoys: [
-        { type: 'DECOY', label: 'Stray chalk' },
-        { type: 'DECOY', label: 'Cold silver' }
-      ],
+      decoys: [],
       noiseLabels: ['~static', '?dust', '~glare', '?mist']
     },
     {
@@ -3099,7 +3166,9 @@
     if (d.pickedIds.length >= totalSignals) {
       d.signalsVerified = true;
       els.distilFeedback.className = 'distil-feedback is-good';
-      els.distilFeedback.textContent = DISTIL_PHASE_MESSAGES[3];
+      els.distilFeedback.textContent = state.tutorialStep
+        ? PHASE_14_MESSAGES[1]
+        : DISTIL_PHASE_MESSAGES[3];
       sound.reveal();
     } else {
       els.distilFeedback.className = 'distil-feedback';
@@ -3302,10 +3371,13 @@
     state.selectedPrimary = null;
     state.pendingMixColor = resultKey;
     state.pendingMixContaminated = false;
+    if (state.tutorialStep === 'signals') state.tutorialStep = 'mixing';
     els.modalDistiller.hidden = true;
     updateHUD();
     sound.select();
-    showToast(`Purified ${getMixDisplayName(resultKey)} ready — tap any vessel!`);
+    showToast(state.tutorialStep === 'mixing'
+      ? PHASE_14_MESSAGES[2]
+      : `Purified ${getMixDisplayName(resultKey)} ready — tap any vessel!`);
   }
 
   function openLevelsModal() {
