@@ -4406,3 +4406,106 @@ html[data-theme="dark"] .distil-output-chamber {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Phase 8 — Varied Colour Clues, Decoys & Signal Selection Gate
+   ========================================================================== */
+
+.clue-chip.is-interactive {
+  cursor: pointer;
+  font-family: var(--font-sans);
+  position: relative;
+}
+
+.clue-chip.is-interactive:hover {
+  transform: translateY(-1px) scale(1.03);
+  border-color: var(--cc-accent, var(--accent));
+  box-shadow: var(--shadow-sm);
+}
+
+.clue-chip.is-picked {
+  border-style: solid;
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--ink-primary);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25), 0 0 12px rgba(16, 185, 129, 0.28);
+  transform: scale(1.04);
+}
+
+.clue-chip.is-picked::after {
+  content: '✓';
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #059669;
+  margin-left: 2px;
+}
+
+html[data-theme="dark"] .clue-chip.is-picked::after {
+  color: #34d399;
+}
+
+.clue-chip.is-decoy {
+  border-style: dotted;
+  border-color: rgba(148, 163, 184, 0.6);
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.clue-chip.is-decoy-caught {
+  opacity: 0.42;
+  border-color: rgba(225, 29, 72, 0.52);
+  color: var(--danger);
+  text-decoration: line-through;
+  animation: invalidShake 0.34s ease;
+}
+
+.clue-type-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--ink-secondary);
+}
+
+.clue-chip.is-picked .clue-type-tag {
+  background: rgba(16, 185, 129, 0.22);
+  color: #059669;
+}
+
+html[data-theme="dark"] .clue-chip.is-picked .clue-type-tag {
+  color: #34d399;
+}
+
+.clue-chip.is-decoy .clue-type-tag {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--ink-muted);
+}
+
+.sig-progress-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(14, 165, 233, 0.14);
+  color: var(--accent-strong);
+}
+
+html[data-theme="dark"] .sig-progress-badge {
+  color: var(--accent);
+}
+
+.sig-progress-badge.is-done {
+  background: rgba(16, 185, 129, 0.18);
+  color: #059669;
+}
+
+html[data-theme="dark"] .sig-progress-badge.is-done {
+  color: #34d399;
+}

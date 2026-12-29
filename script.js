@@ -1062,7 +1062,10 @@
       targetKey: 'violet',
       signals: ['red', 'blue'],
       clues: [],
-      pass: 0, // 0 = noisy, 1 = coarse filtered, 2 = pure signal
+      pass: 0, // 0 = noisy, 1 = coarse filtered, 2 = candidate clues ready
+      pickedIds: [],
+      flaggedDecoyIds: [],
+      signalsVerified: false,
       identified: false,
       resultKey: null
     },
@@ -2333,11 +2336,88 @@
   // ------------------------------------------------------------------------
   // 9b. Distillation Signal Filter Mechanism (Noisy Clues -> Purified Output)
   // ------------------------------------------------------------------------
+  const DISTIL_PHASE_MESSAGES = [
+    'Phase 8: Read the colour clues carefully.',
+    'Heavy static cleared; some clues are still decoys.',
+    'Select the true signals before mixing.',
+    'Signals verified. Match the resulting colour.',
+    'Mixture purified. Send it to the board.'
+  ];
+
   const DISTIL_RECIPES = [
-    { targetKey: 'violet', signals: ['red', 'blue'], noiseLabels: ['~static', '?dust', '~glare', '?mist'] },
-    { targetKey: 'tangerine', signals: ['red', 'yellow'], noiseLabels: ['~haze', '?ash', '~spark', '?blur'] },
-    { targetKey: 'emerald', signals: ['blue', 'yellow'], noiseLabels: ['~fog', '?echo', '~drift', '?smog'] },
-    { targetKey: 'bronze', signals: ['red', 'blue', 'yellow'], noiseLabels: ['~static', '?silt', '~flare', '?cloud'] }
+    {
+      targetKey: 'violet',
+      signals: [
+        { primary: 'red', type: 'DROP', label: 'Red drop' },
+        { primary: 'blue', type: 'HINT', label: 'Blue tone' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Stray chalk' },
+        { type: 'DECOY', label: 'Cold silver' }
+      ],
+      noiseLabels: ['~static', '?dust', '~glare', '?mist']
+    },
+    {
+      targetKey: 'tangerine',
+      signals: [
+        { primary: 'red', type: 'TONE', label: 'Warm crimson' },
+        { primary: 'yellow', type: 'DROP', label: 'Yellow drop' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Muted ash' },
+        { type: 'DECOY', label: 'False teal' }
+      ],
+      noiseLabels: ['~haze', '?ash', '~spark', '?blur']
+    },
+    {
+      targetKey: 'emerald',
+      signals: [
+        { primary: 'blue', type: 'DROP', label: 'Blue drop' },
+        { primary: 'yellow', type: 'HINT', label: 'Solar yellow' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Dry sand' },
+        { type: 'DECOY', label: 'Wrong slate' }
+      ],
+      noiseLabels: ['~fog', '?echo', '~drift', '?smog']
+    },
+    {
+      targetKey: 'bronze',
+      signals: [
+        { primary: 'red', type: 'DROP', label: 'Red drop' },
+        { primary: 'blue', type: 'DROP', label: 'Blue drop' },
+        { primary: 'yellow', type: 'DROP', label: 'Yellow drop' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Zero neon' },
+        { type: 'DECOY', label: 'Extra frost' }
+      ],
+      noiseLabels: ['~static', '?silt', '~flare', '?cloud']
+    },
+    {
+      targetKey: 'violet',
+      signals: [
+        { primary: 'red', type: 'HINT', label: 'Ruby signal' },
+        { primary: 'blue', type: 'TONE', label: 'Sky signal' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Empty pearl' },
+        { type: 'DECOY', label: 'Rust flake' }
+      ],
+      noiseLabels: ['~glare', '?drift', '~buzz', '?haze']
+    },
+    {
+      targetKey: 'emerald',
+      signals: [
+        { primary: 'blue', type: 'TONE', label: 'Ocean blue' },
+        { primary: 'yellow', type: 'HINT', label: 'Bright gold' }
+      ],
+      decoys: [
+        { type: 'DECOY', label: 'Blank chalk' },
+        { type: 'DECOY', label: 'Pale smoke' }
+      ],
+      noiseLabels: ['~static', '?cloud', '~blur', '?mist']
+    }
   ];
 
   function createDistilBatch(nextIndex) {
@@ -2347,31 +2427,86 @@
     const recipe = DISTIL_RECIPES[idx];
     const clues = [];
 
-    // Real strong colour signal chips
+    // Varied true colour clue signals (player must select all of these after filtering noise!)
     recipe.signals.forEach((sig, sIdx) => {
-      clues.push({ kind: 'signal', primary: sig, label: PRIMARY_META[sig].label, stage: 99, id: `s-${sIdx}-a` });
-      clues.push({ kind: 'signal', primary: sig, label: PRIMARY_META[sig].label, stage: 99, id: `s-${sIdx}-b` });
+      clues.push({
+        kind: 'signal',
+        primary: sig.primary,
+        clueType: sig.type,
+        label: sig.label,
+        stage: 99,
+        id: `s-${sIdx}`
+      });
     });
 
-    // Noisy distractor chips removed at Pass 1 (heavy static) and Pass 2 (fine outliers)
+    // Unnecessary decoy clues (remain after Pass 2 so player must actively filter them out!)
+    recipe.decoys.forEach((dec, dIdx) => {
+      clues.push({
+        kind: 'decoy',
+        clueType: dec.type,
+        label: dec.label,
+        stage: 99,
+        id: `d-${dIdx}`
+      });
+    });
+
+    // Noisy static chips automatically stripped during Pass 1 and Pass 2
     clues.push({ kind: 'noise', label: recipe.noiseLabels[0], stage: 1, id: 'n-1' });
     clues.push({ kind: 'noise', label: recipe.noiseLabels[1], stage: 1, id: 'n-2' });
     clues.push({ kind: 'noise', label: recipe.noiseLabels[2], stage: 2, id: 'n-3' });
     clues.push({ kind: 'noise', label: recipe.noiseLabels[3], stage: 2, id: 'n-4' });
 
-    // Deterministic interleave shuffle so signals & noise look authentically mixed
     const rng = mulberry32(4201 + idx * 913 + state.moves * 17);
     shuffleArray(clues, rng);
 
     state.distiller = {
       batchIndex: idx,
       targetKey: recipe.targetKey,
-      signals: [...recipe.signals],
+      signals: recipe.signals.map((s) => s.primary),
       clues,
       pass: 0,
+      pickedIds: [],
+      flaggedDecoyIds: [],
+      signalsVerified: false,
       identified: false,
       resultKey: null
     };
+  }
+
+  function handleClueChipClick(chip) {
+    const d = state.distiller;
+    if (d.pass < 2 || d.signalsVerified || d.identified) return;
+
+    if (chip.kind === 'decoy') {
+      if (!d.flaggedDecoyIds.includes(chip.id)) d.flaggedDecoyIds.push(chip.id);
+      els.distilFeedback.className = 'distil-feedback is-bad';
+      els.distilFeedback.textContent = `"${chip.label}" is unnecessary noise — select only the true colour clues!`;
+      sound.invalid();
+      renderDistillerUI();
+      return;
+    }
+
+    if (chip.kind !== 'signal') return;
+    const pIdx = d.pickedIds.indexOf(chip.id);
+    if (pIdx >= 0) {
+      d.pickedIds.splice(pIdx, 1);
+      sound.deselect();
+    } else {
+      d.pickedIds.push(chip.id);
+      sound.select();
+    }
+
+    const totalSignals = d.signals.length;
+    if (d.pickedIds.length >= totalSignals) {
+      d.signalsVerified = true;
+      els.distilFeedback.className = 'distil-feedback is-good';
+      els.distilFeedback.textContent = DISTIL_PHASE_MESSAGES[3];
+      sound.reveal();
+    } else {
+      els.distilFeedback.className = 'distil-feedback';
+      els.distilFeedback.textContent = `Signal selected (${d.pickedIds.length}/${totalSignals}). Find the remaining real clue!`;
+    }
+    renderDistillerUI();
   }
 
   function renderDistillerUI() {
@@ -2379,28 +2514,45 @@
     const d = state.distiller;
     const purity = d.pass === 0 ? 34 : (d.pass === 1 ? 68 : 100);
 
-    els.distilPurityBadge.textContent = d.pass === 2 ? 'Purity 100% · Pure' : `Purity ${purity}%`;
-    els.distilPurityBadge.classList.toggle('is-pure', d.pass === 2);
+    els.distilPurityBadge.textContent = d.pass === 2
+      ? (d.signalsVerified ? 'Signals Verified ✓' : 'Purity 100% · Pick Clues')
+      : `Purity ${purity}%`;
+    els.distilPurityBadge.classList.toggle('is-pure', d.pass === 2 && d.signalsVerified);
     els.distilPurityBar.style.width = `${purity}%`;
 
-    // Render clue stream chips
+    // Render varied clue stream chips (clickable after Pass 2 until signalsVerified)
     els.distilClueStream.innerHTML = '';
     d.clues.forEach((chip) => {
-      const span = document.createElement('span');
-      span.className = 'clue-chip';
+      const interactive = d.pass === 2 && !d.signalsVerified && chip.kind !== 'noise';
+      const el = document.createElement(interactive ? 'button' : 'span');
+      if (interactive) el.type = 'button';
+      el.className = 'clue-chip';
+      if (interactive) el.classList.add('is-interactive');
+
       if (chip.kind === 'noise') {
-        span.classList.add('is-noise');
-        if (d.pass >= chip.stage) span.classList.add('is-filtered-out');
-        span.textContent = chip.label;
+        el.classList.add('is-noise');
+        if (d.pass >= chip.stage) el.classList.add('is-filtered-out');
+        el.textContent = chip.label;
+      } else if (chip.kind === 'decoy') {
+        el.classList.add('is-decoy');
+        if (d.flaggedDecoyIds && d.flaggedDecoyIds.includes(chip.id)) el.classList.add('is-decoy-caught');
+        if (d.signalsVerified) el.classList.add('is-filtered-out');
+        el.innerHTML = `<span class="clue-type-tag">${chip.clueType}</span>${chip.label}`;
       } else {
         const cObj = COLOURS[PRIMARY_META[chip.primary].colourKey];
-        span.style.setProperty('--cc-accent', cObj.accent);
-        span.style.setProperty('--cc-glow', cObj.glow);
-        span.style.setProperty('--cc-soft', cObj.glow.replace('0.42', '0.16').replace('0.45', '0.16'));
-        if (d.pass === 2) span.classList.add('is-signal-locked');
-        span.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span>${chip.label}`;
+        el.style.setProperty('--cc-accent', cObj.accent);
+        el.style.setProperty('--cc-glow', cObj.glow);
+        el.style.setProperty('--cc-soft', cObj.glow.replace('0.42', '0.16').replace('0.45', '0.16'));
+        const isPicked = d.pickedIds && d.pickedIds.includes(chip.id);
+        if (isPicked) el.classList.add('is-picked');
+        if (d.signalsVerified) el.classList.add('is-signal-locked');
+        el.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span><span class="clue-type-tag">${chip.clueType}</span>${chip.label}`;
       }
-      els.distilClueStream.appendChild(span);
+
+      if (interactive) {
+        el.addEventListener('click', () => handleClueChipClick(chip));
+      }
+      els.distilClueStream.appendChild(el);
     });
 
     // Update filter button state
@@ -2412,16 +2564,28 @@
       els.btnDistilFilterLabel.textContent = 'Refine Signal (Pass 2/2)';
     } else {
       els.btnDistilFilter.disabled = true;
-      els.btnDistilFilterLabel.textContent = 'Signal Purified ✓';
+      els.btnDistilFilterLabel.textContent = d.signalsVerified ? 'Signals Verified ✓' : 'Select True Signals ↑';
     }
 
-    // Extracted signals & choice buttons
+    // Extracted signals & choice buttons (LOCKED until correct signals are identified!)
     els.distilExtracted.innerHTML = '';
     const choiceBtns = els.distilChoices.querySelectorAll('.choice-pill');
     if (d.pass < 2) {
       els.distilIdentifyPrompt.textContent = d.pass === 0
-        ? 'Run distillation twice to strip all noise'
-        : 'One more pass to isolate the clean colour signals';
+        ? 'Run distillation twice to strip static noise'
+        : 'One more pass to reveal candidate colour clues';
+      choiceBtns.forEach((b) => {
+        b.disabled = true;
+        b.classList.remove('is-correct', 'is-wrong');
+      });
+    } else if (!d.signalsVerified) {
+      const picked = (d.pickedIds || []).length;
+      const total = d.signals.length;
+      els.distilIdentifyPrompt.textContent = 'Tap only the true colour clues above (skip decoys):';
+      const prog = document.createElement('span');
+      prog.className = 'sig-progress-badge';
+      prog.textContent = `Signals: ${picked} / ${total}`;
+      els.distilExtracted.appendChild(prog);
       choiceBtns.forEach((b) => {
         b.disabled = true;
         b.classList.remove('is-correct', 'is-wrong');
@@ -2429,12 +2593,12 @@
     } else {
       els.distilIdentifyPrompt.textContent = d.identified
         ? 'Verified combination sealed in result container:'
-        : 'Identify the resulting colour combination:';
+        : 'Signals verified! Identify the required mixture:';
       d.signals.forEach((sig) => {
         const cObj = COLOURS[PRIMARY_META[sig].colourKey];
         const b = document.createElement('span');
         b.className = 'sig-badge';
-        b.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span>2× ${PRIMARY_META[sig].label}`;
+        b.innerHTML = `<span class="rc-dot" style="background:${cObj.mid}"></span>${PRIMARY_META[sig].label}`;
         els.distilExtracted.appendChild(b);
       });
       choiceBtns.forEach((b) => {
@@ -2464,16 +2628,18 @@
       if (els.distillerBtnLabel) els.distillerBtnLabel.textContent = 'Pure!';
     } else {
       els.distilOutputBody.style.setProperty('--out-accent', 'var(--glass-border-strong)');
-      els.distilOutputLiquid.style.setProperty('--out-h', d.pass === 1 ? '18%' : (d.pass === 2 ? '34%' : '0%'));
+      els.distilOutputLiquid.style.setProperty('--out-h', d.signalsVerified ? '42%' : (d.pass === 1 ? '18%' : (d.pass === 2 ? '28%' : '0%')));
       els.distilOutputLiquid.style.setProperty('--out-top', '#cbd5e1');
       els.distilOutputLiquid.style.setProperty('--out-mid', '#94a3b8');
       els.distilOutputLiquid.style.setProperty('--out-bot', '#64748b');
       els.distilOutputHint.classList.toggle('hidden', d.pass > 0);
       els.distilOutputStopper.classList.remove('sealed');
       els.distilOutputCheck.classList.remove('visible');
-      els.distilOutputName.textContent = d.pass === 2 ? 'Ready to ID' : '—';
+      els.distilOutputName.textContent = d.signalsVerified ? 'Ready to Mix' : (d.pass === 2 ? 'Pick Clues' : '—');
       els.distilOutputName.style.color = 'var(--ink-primary)';
-      els.distilOutputFormula.textContent = d.pass === 2 ? 'Choose matching blend' : 'Noise unresolved';
+      els.distilOutputFormula.textContent = d.signalsVerified
+        ? 'Choose matching blend'
+        : (d.pass === 2 ? 'Identify true signals first' : 'Noise unresolved');
       els.btnDistilApply.disabled = true;
       els.btnDistilApply.textContent = 'Send to Board';
       if (els.distillerBtnLabel) els.distillerBtnLabel.textContent = 'Filter';
@@ -2485,7 +2651,7 @@
     if (!state.distiller.clues || state.distiller.clues.length === 0) {
       createDistilBatch(0);
     }
-    els.distilFeedback.textContent = '';
+    els.distilFeedback.textContent = DISTIL_PHASE_MESSAGES[0];
     els.distilFeedback.className = 'distil-feedback';
     renderDistillerUI();
     els.modalDistiller.hidden = false;
@@ -2499,21 +2665,21 @@
     sound.reveal();
     els.distilFeedback.className = 'distil-feedback';
     els.distilFeedback.textContent = d.pass === 1
-      ? 'Coarse filter removed heavy static noise.'
-      : '100% pure! Pick the matching colour combination below.';
+      ? DISTIL_PHASE_MESSAGES[1]
+      : DISTIL_PHASE_MESSAGES[2];
     renderDistillerUI();
   }
 
   function handleDistilGuess(choiceKey, btnEl) {
     const d = state.distiller;
-    if (d.pass < 2 || d.identified) return;
+    if (d.pass < 2 || !d.signalsVerified || d.identified) return;
 
     if (choiceKey === d.targetKey) {
       d.identified = true;
       d.resultKey = d.targetKey;
       if (btnEl) btnEl.classList.add('is-correct');
       els.distilFeedback.className = 'distil-feedback is-good';
-      els.distilFeedback.textContent = `Exact match! ${getMixDisplayName(d.resultKey)} collected in the Result Container.`;
+      els.distilFeedback.textContent = DISTIL_PHASE_MESSAGES[4];
       sound.distil();
       renderDistillerUI();
     } else {
@@ -2805,8 +2971,12 @@
       pendingMixColor: state.pendingMixColor,
       primaryStock: { ...state.primaryStock },
       distiller: {
+        batchIndex: state.distiller.batchIndex,
         targetKey: state.distiller.targetKey,
         pass: state.distiller.pass,
+        pickedIds: [...(state.distiller.pickedIds || [])],
+        flaggedDecoyIds: [...(state.distiller.flaggedDecoyIds || [])],
+        signalsVerified: !!state.distiller.signalsVerified,
         identified: state.distiller.identified,
         resultKey: state.distiller.resultKey
       },
