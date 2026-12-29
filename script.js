@@ -1636,8 +1636,8 @@
       const top = Math.ceil(count / 2);
       return [top, count - top];
     }
-    // 11-12 vessels: 3 balanced rows only on tall narrow portrait screens
-    if (stageW < 420 && stageH >= 500) {
+    // Keep dense boards to four columns on narrow screens.
+    if (stageW < 420) {
       const r1 = Math.ceil(count / 3);
       const r2 = Math.ceil((count - r1) / 2);
       return [r1, r2, count - r1 - r2];
@@ -1649,15 +1649,16 @@
   function layoutBoard() {
     const rect = els.stageWrap.getBoundingClientRect();
     const stageW = Math.max(240, rect.width - 16);
-    const stageH = Math.max(180, rect.height - 24);
+    const stageH = Math.max(80, rect.height - 24);
     const count = state.vessels.length;
     const rows = computeRowSplit(count, stageW, stageH);
     const maxCols = Math.max(...rows);
     const numRows = rows.length;
 
     const gapX = Math.round(Math.max(8, Math.min(28, stageW / (maxCols * 4.8))));
-    const gapY = Math.round(Math.max(18, Math.min(48, numRows === 1 ? 0 : stageH * 0.065)));
-    const headRoom = numRows === 1 ? (stageH < 280 ? 34 : 56) : (stageH < 460 ? 28 : 36);
+    const minGapY = numRows >= 3 ? 24 : (stageH < 130 ? 4 : 18);
+    const gapY = Math.round(Math.max(minGapY, Math.min(48, numRows === 1 ? 0 : stageH * 0.065)));
+    const headRoom = stageH < 130 ? 12 : (numRows === 1 ? (stageH < 280 ? 34 : 56) : (stageH < 460 ? 28 : 36));
 
     const availW = (stageW - gapX * (maxCols - 1)) / maxCols;
     const availHPerRow = (stageH - gapY * (numRows - 1) - headRoom * numRows) / numRows;
@@ -1668,7 +1669,11 @@
     const maxWFromHeight = (availHPerRow - 24) / (4 * 0.66);
 
     const vesselW = Math.round(Math.max(36, Math.min(82, maxWFromWidth, maxWFromHeight)));
-    const slotH = Math.round(Math.max(24, Math.min(54, Math.min(vesselW * 0.66, (availHPerRow - 24) / 4))));
+    const minSlotH = availHPerRow < 55 ? 6
+      : (availHPerRow < 75 ? 8
+        : (availHPerRow < 95 ? 10
+          : (availHPerRow < 120 ? 14 : 24)));
+    const slotH = Math.round(Math.max(minSlotH, Math.min(54, Math.min(vesselW * 0.66, (availHPerRow - 24) / 4))));
     const rimH = Math.round(Math.max(8, Math.min(13, vesselW * 0.16)));
 
     els.board.style.setProperty('--vessel-w', `${vesselW}px`);
@@ -2089,7 +2094,7 @@
   }
 
   function updateDeadlockState() {
-    if (getLegalMoves(state.vessels).length === 0) {
+    if (getLegalMoves(state.vessels).length === 0 && !hasViableSpecialMove()) {
       showGameOver();
     } else {
       els.deadlockBar.hidden = true;
@@ -2264,6 +2269,44 @@
   function isAvailableTargetColour(colourKey) {
     const required = getTargetRequirements().get(colourKey) || 0;
     return required > 0 && getSealedTargetUnits(colourKey) < required;
+  }
+
+  function canAcceptCleanColour(colourKey) {
+    return state.vessels.some((vessel) => {
+      if (isVesselDistilled(vessel) || hasContaminatedLiquid(vessel)) return false;
+      const top = vessel.layers[vessel.layers.length - 1];
+      const blendedKey = top && !top.hidden && top.color !== colourKey
+        ? mixColourKeys(top.color, colourKey)
+        : null;
+      if (blendedKey && blendedKey !== top.color) {
+        return isAvailableTargetColour(blendedKey);
+      }
+      return vessel.layers.length < vessel.cap && isAvailableTargetColour(colourKey);
+    });
+  }
+
+  function hasViableSpecialMove() {
+    if (state.pendingMixColor && !state.pendingMixContaminated &&
+        canAcceptCleanColour(state.pendingMixColor)) {
+      return true;
+    }
+
+    if ((state.tutorialStep === 'signals' || state.tutorialStep === 'advanced-signals') &&
+        isAvailableTargetColour(state.distiller.targetKey) &&
+        canAcceptCleanColour(state.distiller.targetKey)) {
+      return true;
+    }
+
+    for (const colourKey of getTargetRequirements().keys()) {
+      const recipe = PRIMARY_COMPONENTS[colourKey] || [];
+      if (recipe.length > 0 &&
+          resolveMixedColourKey(recipe) === colourKey &&
+          recipe.every((key) => (state.primaryStock[key] || 0) > 0) &&
+          canAcceptCleanColour(colourKey)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function getTargetColourError(colourKey) {
@@ -4108,20 +4151,11 @@
     // Responsive ResizeObserver
     if ('ResizeObserver' in window) {
       const ro = new ResizeObserver(() => {
-        fx.resize();
-        layoutBoard();
-        if (state.hintPair) {
-          const p1 = getVesselAnchor(state.hintPair[0], 'rim');
-          const p2 = getVesselAnchor(state.hintPair[1], 'rim');
-          if (p1 && p2) fx.setHintArc(p1, p2);
-        }
+        renderBoard();
       });
       ro.observe(els.stageWrap);
     } else {
-      window.addEventListener('resize', () => {
-        fx.resize();
-        layoutBoard();
-      });
+      window.addEventListener('resize', () => renderBoard());
     }
   }
 

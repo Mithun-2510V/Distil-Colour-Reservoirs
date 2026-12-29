@@ -2138,6 +2138,7 @@ html[data-theme="dark"] .win-kicker {
     gap: 4px;
     padding: 6px 12px;
   }
+  .board { padding: 0 8px; }
   .top-bar { min-height: 40px; }
   .brand-subtitle { display: none; }
   .status-strip { padding: 4px 12px; }
@@ -2876,6 +2877,79 @@ html[data-theme="dark"] .exit-note {
   }
   .level-pill {
     padding: 5px 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .board {
+    padding: 10px 8px;
+  }
+
+  .status-strip {
+    gap: 5px;
+    padding: 4px 7px;
+  }
+
+  .stat-group {
+    flex-shrink: 1;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .stat-chip {
+    gap: 3px;
+  }
+
+  .stat-label {
+    font-size: 0.55rem;
+    letter-spacing: 0.02em;
+  }
+
+  .stat-value {
+    font-size: 0.78rem;
+  }
+
+  .progress-track {
+    min-width: 24px;
+  }
+
+  .target-reservoir-list {
+    gap: 4px;
+    scrollbar-width: none;
+  }
+
+  .target-reservoir-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .target-reservoir {
+    flex: 1 0 90px;
+    min-width: 90px;
+    gap: 4px;
+    padding: 5px;
+  }
+
+  .target-colour-indicator {
+    width: 22px;
+    height: 29px;
+  }
+
+  .target-reservoir-status {
+    display: none;
+  }
+
+  .target-reservoir-name {
+    font-size: 0.64rem;
+  }
+
+  .target-reservoir-quantity {
+    font-size: 0.52rem;
+  }
+}
+
+@media (max-width: 360px) and (max-height: 520px) and (orientation: landscape) {
+  .board {
+    padding: 0 8px;
   }
 }
 
