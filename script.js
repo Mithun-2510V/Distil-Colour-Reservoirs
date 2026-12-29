@@ -131,6 +131,13 @@
     'Fill exactly the required units to seal.',
     'Target matched! Mixture accepted.'
   ];
+  const PHASE_12_MESSAGES = [
+    'Phase 12: Wrong signals contaminate mixtures.',
+    'Warning: this liquid is contaminated.',
+    'Contaminated liquid cannot seal a target.',
+    'Keep tainted layers out of target reservoirs.',
+    'Undo or restart to clear contamination.'
+  ];
 
   // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
   const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
@@ -230,7 +237,11 @@
   function cloneVessels(vessels) {
     return vessels.map((vs) => ({
       cap: vs.cap,
-      layers: vs.layers.map((l) => ({ color: l.color, hidden: !!l.hidden }))
+      layers: vs.layers.map((l) => ({
+        color: l.color,
+        hidden: !!l.hidden,
+        contaminated: !!l.contaminated
+      }))
     }));
   }
 
@@ -245,7 +256,11 @@
   function isVesselDistilled(vs) {
     if (vs.cap !== 4 || vs.layers.length !== 4) return false;
     const first = vs.layers[0].color;
-    return vs.layers.every((l) => l.color === first && !l.hidden);
+    return vs.layers.every((l) => l.color === first && !l.hidden && !l.contaminated);
+  }
+
+  function hasContaminatedLiquid(vs) {
+    return vs.layers.some((layer) => layer.contaminated);
   }
 
   function getTopRunLength(vs) {
@@ -1082,6 +1097,7 @@
     selectedPrimary: null, // 'red' | 'blue' | 'yellow' | null
     primaryStock: { red: 4, blue: 4, yellow: 4 },
     pendingMixColor: null, // e.g. 'violet' | 'tangerine' | 'emerald' | 'bronze'
+    pendingMixContaminated: false,
     mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
     distiller: {
       batchIndex: 0,
@@ -1238,6 +1254,12 @@
     }, duration);
   }
 
+  function clearToast() {
+    clearTimeout(state.toastTimer);
+    state.toastTimer = null;
+    els.toast.classList.remove('visible');
+  }
+
   function formatTime(ms) {
     const totalSec = Math.max(0, Math.floor(ms / 1000));
     const m = Math.floor(totalSec / 60);
@@ -1298,11 +1320,13 @@
   }
 
   function resetRunState() {
+    clearToast();
     state.history = [];
     state.selected = null;
     state.selectedPrimary = null;
     state.primaryStock = { red: 4, blue: 4, yellow: 4 };
     state.pendingMixColor = null;
+    state.pendingMixContaminated = false;
     state.mixerPicks = [];
     state.moves = 0;
     state.extraFlasksLeft = 1;
@@ -1469,8 +1493,10 @@
 
     const distilled = isVesselDistilled(vs);
     const isCondenser = vs.cap === 2;
+    const contaminated = hasContaminatedLiquid(vs);
     if (isCondenser) slot.classList.add('condenser');
     if (vs.layers.length > 0) slot.classList.add('has-liquid');
+    if (contaminated) slot.classList.add('is-contaminated');
     if (state.selected === idx) slot.classList.add('selected');
     if (distilled) {
       const cObj = COLOURS[vs.layers[0].color];
@@ -1488,6 +1514,7 @@
     if (distilled) labelParts.push(`distilled ${COLOURS[vs.layers[0].color].name}`);
     else if (vs.layers.length === 0) labelParts.push('empty');
     else labelParts.push(`${vs.layers.length}/${vs.cap} layers`);
+    if (contaminated) labelParts.push('contaminated liquid, cannot seal');
     slot.setAttribute('aria-label', labelParts.join(', '));
 
     const shadow = document.createElement('span');
@@ -1502,6 +1529,15 @@
     const badge = document.createElement('span');
     badge.className = 'distil-badge';
     badge.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5 6.5 11.5 12.5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    if (contaminated) {
+      const warning = document.createElement('span');
+      warning.className = 'contamination-badge';
+      warning.textContent = '!';
+      warning.title = 'Contaminated liquid cannot seal a target';
+      warning.setAttribute('aria-hidden', 'true');
+      vessel.appendChild(warning);
+    }
 
     const rim = document.createElement('div');
     rim.className = 'vessel-rim';
@@ -1532,6 +1568,7 @@
       const cObj = COLOURS[layer.color];
       const div = document.createElement('div');
       div.className = 'liquid-layer';
+      if (layer.contaminated) div.classList.add('is-contaminated');
 
       if (li === vs.layers.length - 1) div.classList.add('is-top');
 
@@ -1704,7 +1741,9 @@
     });
 
     els.targetRackProgress.textContent = `${completedTargets} / ${targets.length} sealed`;
-    if (completedTargets > 0) {
+    if (state.vessels.some(hasContaminatedLiquid)) {
+      els.targetRackMessage.textContent = PHASE_12_MESSAGES[2];
+    } else if (completedTargets > 0) {
       els.targetRackMessage.textContent = PHASE_11_MESSAGES[4];
     } else if (state.moves > 0) {
       els.targetRackMessage.textContent = PHASE_9_MESSAGES[2];
@@ -1813,18 +1852,28 @@
       if (state.pendingMixColor) {
         const mc = COLOURS[state.pendingMixColor];
         els.btnMixer.classList.add('selected', 'has-mix');
+        els.btnMixer.classList.toggle('is-contaminated', state.pendingMixContaminated);
         els.btnMixer.style.setProperty('--pt-accent', mc.accent);
         els.btnMixer.style.setProperty('--pt-glow', mc.glow);
         els.btnMixer.style.setProperty('--pt-ring', mc.glow);
         els.mixerBtnDrop.style.background = `linear-gradient(145deg, ${mc.top}, ${mc.mid}, ${mc.bot})`;
-        els.mixerBtnLabel.textContent = getMixDisplayName(state.pendingMixColor);
+        els.mixerBtnLabel.textContent = state.pendingMixContaminated
+          ? `⚠ ${getMixDisplayName(state.pendingMixColor)}`
+          : getMixDisplayName(state.pendingMixColor);
+        els.btnMixer.setAttribute(
+          'aria-label',
+          state.pendingMixContaminated
+            ? `Contaminated ${getMixDisplayName(state.pendingMixColor)} mixture; open Colour Mixer`
+            : `${getMixDisplayName(state.pendingMixColor)} mixture ready; open Colour Mixer`
+        );
       } else {
-        els.btnMixer.classList.remove('selected', 'has-mix');
+        els.btnMixer.classList.remove('selected', 'has-mix', 'is-contaminated');
         els.btnMixer.style.setProperty('--pt-accent', '#8b5cf6');
         els.btnMixer.style.setProperty('--pt-glow', 'rgba(139, 92, 246, 0.28)');
         els.btnMixer.style.setProperty('--pt-ring', 'rgba(139, 92, 246, 0.34)');
         els.mixerBtnDrop.style.background = 'conic-gradient(#f43f5e 0deg 120deg, #0ea5e9 120deg 240deg, #f59e0b 240deg 360deg)';
         els.mixerBtnLabel.textContent = 'Blend';
+        els.btnMixer.setAttribute('aria-label', 'Open Colour Mixer');
       }
     }
   }
@@ -1847,6 +1896,7 @@
     const picks = state.mixerPicks;
     const resultKey = picks.length >= 2 ? resolveMixedColourKey(picks) : null;
     const validation = validateMixerRecipe(picks, resultKey);
+    els.mixerResultVessel.classList.toggle('is-contaminated', !!validation.contaminated);
     if (els.mixerFeedback) {
       els.mixerFeedback.textContent = validation.message;
       els.mixerFeedback.className = `mixer-feedback${validation.feedbackClass ? ` ${validation.feedbackClass}` : ''}`;
@@ -1876,8 +1926,10 @@
       els.mixerResultName.textContent = name;
       els.mixerResultName.style.color = mc.accent;
       els.mixerResultHex.textContent = `${mc.mid.toUpperCase()} · ${picks.length} colours blended`;
-      els.btnMixerUse.disabled = !validation.valid;
-      els.btnMixerUse.textContent = `Use ${name}`;
+      els.btnMixerUse.disabled = !validation.valid && !validation.contaminated;
+      els.btnMixerUse.textContent = validation.contaminated
+        ? 'Create Contaminated Mix'
+        : `Use ${name}`;
     } else if (picks.length === 1) {
       const mc = COLOURS[PRIMARY_META[picks[0]].colourKey];
       els.mixerResultVessel.style.setProperty('--mix-accent', mc.accent);
@@ -1917,17 +1969,6 @@
     const exactRecipe = picks.length === expectedRecipe.length &&
       expectedRecipe.every((key) => picks.includes(key));
 
-    if (!requiredUnits || !exactRecipe) {
-      return { valid: false, message: PHASE_11_MESSAGES[2], feedbackClass: 'is-bad' };
-    }
-    if (!isAvailableTargetColour(resultKey)) {
-      return {
-        valid: false,
-        message: 'That target already has its required quantity.',
-        feedbackClass: 'is-bad',
-        requiredUnits
-      };
-    }
     if (state.pendingMixColor) {
       return {
         valid: false,
@@ -1941,6 +1982,16 @@
         valid: false,
         message: 'Not enough primary colour units for this mixture.',
         feedbackClass: 'is-bad',
+        requiredUnits
+      };
+    }
+
+    if (!requiredUnits || !exactRecipe || !isAvailableTargetColour(resultKey)) {
+      return {
+        valid: false,
+        contaminated: true,
+        message: `${PHASE_12_MESSAGES[0]} ${PHASE_12_MESSAGES[1]}`,
+        feedbackClass: 'is-warning',
         requiredUnits
       };
     }
@@ -1992,10 +2043,10 @@
       ? resolveMixedColourKey(state.mixerPicks)
       : null;
     const validation = validateMixerRecipe(state.mixerPicks, resultKey);
-    if (!validation.valid || !resultKey) {
+    if ((!validation.valid && !validation.contaminated) || !resultKey) {
       if (els.mixerFeedback) {
         els.mixerFeedback.textContent = validation.message;
-        els.mixerFeedback.className = 'mixer-feedback is-bad';
+        els.mixerFeedback.className = `mixer-feedback ${validation.feedbackClass || 'is-bad'}`;
       }
       sound.invalid();
       return;
@@ -2007,7 +2058,8 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
-      pendingMixColor: state.pendingMixColor
+      pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated
     });
 
     state.mixerPicks.forEach((k) => {
@@ -2016,11 +2068,14 @@
     state.selectedPrimary = null;
     state.selected = null;
     state.pendingMixColor = resultKey;
+    state.pendingMixContaminated = !!validation.contaminated;
     state.mixerPicks = [];
     els.modalMixer.hidden = true;
     sound.reveal();
     updateHUD();
-    showToast(`${getMixDisplayName(resultKey)} unit ready — target requires ${validation.requiredUnits}`);
+    showToast(validation.contaminated
+      ? `${PHASE_12_MESSAGES[1]} ${PHASE_12_MESSAGES[4]}`
+      : `${getMixDisplayName(resultKey)} unit ready — target requires ${validation.requiredUnits}`);
   }
 
   function dispensePendingMixToVessel(toIdx) {
@@ -2033,34 +2088,14 @@
       showToast('That vessel is already sealed');
       return;
     }
-    if (!isAvailableTargetColour(colourKey)) {
-      sound.invalid();
-      shakeVessel(toIdx);
-      showToast(getTargetColourError(colourKey));
-      return;
-    }
-
     const topLayer = to.layers.length > 0 ? to.layers[to.layers.length - 1] : null;
     const canMixIntoTop = topLayer && !topLayer.hidden && topLayer.color !== colourKey;
     const mixedKey = canMixIntoTop ? mixColourKeys(topLayer.color, colourKey) : null;
     const shouldBlendInPlace = !!(mixedKey && mixedKey !== topLayer.color);
     const resultingColourKey = shouldBlendInPlace ? mixedKey : colourKey;
-    if (shouldBlendInPlace && !isAvailableTargetColour(resultingColourKey)) {
-      sound.invalid();
-      shakeVessel(toIdx);
-      showToast(getTargetColourError(resultingColourKey));
-      return;
-    }
-
-    const willCompleteTarget = shouldBlendInPlace
-      ? to.layers.length === 4 && to.layers.slice(0, -1).every((layer) => !layer.hidden && layer.color === resultingColourKey)
-      : to.layers.length + 1 === 4 && to.layers.every((layer) => !layer.hidden && layer.color === colourKey);
-    if (willCompleteTarget && !canCompleteTargetColour(resultingColourKey)) {
-      sound.invalid();
-      shakeVessel(toIdx);
-      showToast(getTargetColourError(resultingColourKey));
-      return;
-    }
+    const shouldContaminate = state.pendingMixContaminated ||
+      hasContaminatedLiquid(to) ||
+      !isAvailableTargetColour(resultingColourKey);
 
     if (!shouldBlendInPlace && to.layers.length >= to.cap) {
       sound.invalid();
@@ -2082,16 +2117,19 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
-      pendingMixColor: state.pendingMixColor
+      pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated
     });
 
     if (shouldBlendInPlace) {
       const oldName = getMixDisplayName(topLayer.color);
       topLayer.color = mixedKey;
+      topLayer.contaminated = !!topLayer.contaminated || shouldContaminate;
       state.moves++;
       state.sessionMoves++;
       state.totalColours = countColoursIn(state.vessels);
       state.pendingMixColor = null;
+      state.pendingMixContaminated = false;
       state.lastPouredMeta = { to: toIdx, count: 1 };
       renderBoard();
       const mixedObj = COLOURS[mixedKey];
@@ -2099,18 +2137,23 @@
       const center = getVesselAnchor(toIdx, 'center');
       if (center) setTimeout(() => fx.burstDistil(center, mixedObj), 110);
       sound.reveal();
-      showToast(`Mixed ${oldName} + ${getMixDisplayName(colourKey)} → ${getMixDisplayName(mixedKey)}!`);
+      showToast(shouldContaminate
+        ? PHASE_12_MESSAGES[1]
+        : `Mixed ${oldName} + ${getMixDisplayName(colourKey)} → ${getMixDisplayName(mixedKey)}!`);
     } else {
-      to.layers.push({ color: colourKey, hidden: false });
+      to.layers.push({ color: colourKey, hidden: false, contaminated: shouldContaminate });
       state.moves++;
       state.sessionMoves++;
       state.totalColours = countColoursIn(state.vessels);
       state.pendingMixColor = null;
+      state.pendingMixContaminated = false;
       state.lastPouredMeta = { to: toIdx, count: 1 };
       renderBoard();
       if (fromPt && toPt) fx.addStream(fromPt, toPt, colourObj, 1);
       sound.pour(1);
-      showToast(`Added ${getMixDisplayName(colourKey)}!`);
+      showToast(shouldContaminate
+        ? PHASE_12_MESSAGES[1]
+        : `Added ${getMixDisplayName(colourKey)}!`);
     }
 
     if (isVesselDistilled(to)) {
@@ -2134,6 +2177,11 @@
     if (state.solved) return;
     const meta = PRIMARY_META[key];
     if (!meta) return;
+    if (state.pendingMixContaminated) {
+      sound.invalid();
+      showToast(PHASE_12_MESSAGES[4]);
+      return;
+    }
     const qty = state.primaryStock[key] || 0;
 
     if (qty <= 0) {
@@ -2158,6 +2206,7 @@
 
     state.selectedPrimary = key;
     state.pendingMixColor = null;
+    state.pendingMixContaminated = false;
     state.selected = null;
     state.hintPair = null;
     fx.clearHintArc();
@@ -2186,22 +2235,12 @@
     const blendedKey = canBlend ? mixColourKeys(topLayer.color, meta.colourKey) : null;
     const shouldMix = !!(blendedKey && blendedKey !== topLayer.color);
     const resultingColourKey = shouldMix ? blendedKey : meta.colourKey;
-    if (!isAvailableTargetColour(resultingColourKey)) {
-      sound.invalid();
-      shakeVessel(toIdx);
-      showToast(getTargetColourError(resultingColourKey));
-      return;
-    }
-
     const willCompleteTarget = shouldMix
       ? to.layers.length === 4 && to.layers.slice(0, -1).every((layer) => !layer.hidden && layer.color === resultingColourKey)
       : to.layers.length + 1 === 4 && to.layers.every((layer) => !layer.hidden && layer.color === meta.colourKey);
-    if (willCompleteTarget && !canCompleteTargetColour(resultingColourKey)) {
-      sound.invalid();
-      shakeVessel(toIdx);
-      showToast(getTargetColourError(resultingColourKey));
-      return;
-    }
+    const shouldContaminate = hasContaminatedLiquid(to) ||
+      !isAvailableTargetColour(resultingColourKey) ||
+      (willCompleteTarget && !canCompleteTargetColour(resultingColourKey));
 
     if (!shouldMix && to.layers.length >= to.cap) {
       sound.invalid();
@@ -2226,7 +2265,8 @@
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
       totalColours: state.totalColours,
-      pendingMixColor: state.pendingMixColor
+      pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated
     });
 
     let toastMsg = '';
@@ -2234,11 +2274,16 @@
     if (shouldMix) {
       const oldName = getMixDisplayName(topLayer.color);
       topLayer.color = blendedKey;
+      topLayer.contaminated = !!topLayer.contaminated || shouldContaminate;
       burstColour = COLOURS[blendedKey];
-      toastMsg = `Mixed ${oldName} + ${meta.label} → ${getMixDisplayName(blendedKey)}!`;
+      toastMsg = shouldContaminate
+        ? PHASE_12_MESSAGES[1]
+        : `Mixed ${oldName} + ${meta.label} → ${getMixDisplayName(blendedKey)}!`;
     } else {
-      to.layers.push({ color: meta.colourKey, hidden: false });
-      toastMsg = `Added ${meta.label} (${qty - 1}/${meta.max} left)`;
+      to.layers.push({ color: meta.colourKey, hidden: false, contaminated: shouldContaminate });
+      toastMsg = shouldContaminate
+        ? PHASE_12_MESSAGES[1]
+        : `Added ${meta.label} (${qty - 1}/${meta.max} left)`;
     }
 
     state.primaryStock[key] = qty - 1;
@@ -2581,7 +2626,10 @@
       to.cap === 4 &&
       to.layers.length + amt === 4 &&
       to.layers.every((layer) => !layer.hidden && layer.color === pourColourKey);
-    if (willCompleteTarget && !canCompleteTargetColour(pourColourKey)) {
+    const movedLayers = from.layers.slice(from.layers.length - amt);
+    const cleanTargetFill = movedLayers.every((layer) => !layer.contaminated) &&
+      to.layers.every((layer) => !layer.contaminated);
+    if (willCompleteTarget && cleanTargetFill && !canCompleteTargetColour(pourColourKey)) {
       sound.invalid();
       shakeVessel(toIdx);
       showToast(getTargetColourError(pourColourKey));
@@ -2599,7 +2647,9 @@
       vessels: cloneVessels(state.vessels),
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
-      totalColours: state.totalColours
+      totalColours: state.totalColours,
+      pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated
     });
 
     // Move layers
@@ -2669,6 +2719,11 @@
     if (prev.primaryStock) state.primaryStock = { ...prev.primaryStock };
     if (typeof prev.totalColours === 'number') state.totalColours = prev.totalColours;
     state.pendingMixColor = prev.pendingMixColor || null;
+    state.pendingMixContaminated = !!prev.pendingMixContaminated;
+    if (!state.pendingMixContaminated && !state.vessels.some(hasContaminatedLiquid) &&
+        els.toast.textContent.toLowerCase().includes('contaminat')) {
+      clearToast();
+    }
     state.selected = null;
     state.selectedPrimary = null;
     state.hintPair = null;
@@ -2685,7 +2740,9 @@
       vessels: cloneVessels(state.vessels),
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
-      totalColours: state.totalColours
+      totalColours: state.totalColours,
+      pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated
     });
     state.vessels.push(makeVessel([], 4, 0));
     state.extraFlasksLeft--;
@@ -2701,6 +2758,10 @@
 
   function showHint() {
     if (state.solved) return;
+    if (state.pendingMixContaminated || state.vessels.some(hasContaminatedLiquid)) {
+      showToast(PHASE_12_MESSAGES[4]);
+      return;
+    }
     const legal = getLegalMoves(state.vessels);
     if (legal.length === 0) {
       els.deadlockBar.hidden = false;
@@ -3167,6 +3228,7 @@
     state.selected = null;
     state.selectedPrimary = null;
     state.pendingMixColor = resultKey;
+    state.pendingMixContaminated = false;
     els.modalDistiller.hidden = true;
     updateHUD();
     sound.select();
@@ -3376,9 +3438,14 @@
         els.modalMixer.hidden = true;
         els.modalDistiller.hidden = true;
         if (!state.menuOpen && (state.selected !== null || state.selectedPrimary !== null || state.pendingMixColor !== null)) {
-          state.selected = null;
-          state.selectedPrimary = null;
-          state.pendingMixColor = null;
+          if (state.pendingMixContaminated) {
+            showToast(PHASE_12_MESSAGES[4]);
+          } else {
+            state.selected = null;
+            state.selectedPrimary = null;
+            state.pendingMixColor = null;
+            state.pendingMixContaminated = false;
+          }
           renderBoard();
           updatePrimaryReservoirsUI();
         }
@@ -3435,6 +3502,7 @@
       solved: state.solved,
       selectedPrimary: state.selectedPrimary,
       pendingMixColor: state.pendingMixColor,
+      pendingMixContaminated: state.pendingMixContaminated,
       primaryStock: { ...state.primaryStock },
       distiller: {
         batchIndex: state.distiller.batchIndex,
@@ -3448,6 +3516,7 @@
       },
       vessels: state.vessels.map((vs) => ({
         cap: vs.cap,
+        contaminated: hasContaminatedLiquid(vs),
         layers: vs.layers.map((l) => (l.hidden ? `?${l.color}` : l.color))
       }))
     }),

@@ -869,6 +869,31 @@ html[data-theme="dark"] .stat-value strong {
   opacity: 1;
 }
 
+.contamination-badge {
+  position: absolute;
+  top: -27px;
+  left: -6px;
+  z-index: 7;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 2px solid var(--bg-base);
+  border-radius: 50%;
+  background: #f97316;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 3px 10px rgba(194, 65, 12, 0.42);
+  pointer-events: none;
+}
+
+.vessel-slot.is-contaminated .vessel-body {
+  border-color: #f97316;
+  box-shadow: inset 0 0 14px rgba(249, 115, 22, 0.18), 0 0 14px rgba(249, 115, 22, 0.2);
+}
+
 /* Keycap index hint (subtle, visible on wide desktop) */
 .vessel-key {
   position: absolute;
@@ -1158,6 +1183,20 @@ html[data-theme="dark"] .liquid-layer.is-hidden {
     #32415c 14px
   );
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.liquid-layer.is-contaminated::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(127, 29, 29, 0.32) 0 4px,
+    rgba(254, 240, 138, 0.48) 4px 8px
+  );
+  box-shadow: inset 0 0 0 1px rgba(127, 29, 29, 0.45);
+  pointer-events: none;
 }
 
 .hidden-glyph {
@@ -3779,6 +3818,28 @@ html[data-theme="dark"] .lab-bench-surface {
   border-style: solid;
 }
 
+.tank-mixer-btn.is-contaminated {
+  position: relative;
+  border-color: #f97316;
+}
+
+.tank-mixer-btn.is-contaminated::after {
+  content: '!';
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 2px solid var(--bg-base);
+  border-radius: 50%;
+  background: #f97316;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
 .mixer-btn-drop {
   width: 24px;
   height: 24px;
@@ -3920,10 +3981,33 @@ html[data-theme="dark"] .lab-bench-surface {
 }
 
 .mixer-result-vessel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
+}
+
+.mixer-result-vessel.is-contaminated .mixer-result-body {
+  border-color: #f97316;
+  box-shadow: 0 0 20px rgba(249, 115, 22, 0.42);
+}
+
+.mixer-result-vessel.is-contaminated::after {
+  content: '!';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 4;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f97316;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
 }
 
 .mixer-result-rim {
@@ -4023,12 +4107,20 @@ html[data-theme="dark"] .lab-bench-surface {
   color: #e11d48;
 }
 
+.mixer-feedback.is-warning {
+  color: #c2410c;
+}
+
 html[data-theme="dark"] .mixer-feedback.is-good {
   color: #34d399;
 }
 
 html[data-theme="dark"] .mixer-feedback.is-bad {
   color: #fb7185;
+}
+
+html[data-theme="dark"] .mixer-feedback.is-warning {
+  color: #fdba74;
 }
 
 /* Recipe Quick Pills */
