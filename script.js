@@ -852,6 +852,17 @@
 
   const els = {
     html: document.documentElement,
+    appShell: document.getElementById('app-shell'),
+    mainMenu: document.getElementById('main-menu'),
+    menuProgressText: document.getElementById('menu-progress-text'),
+    menuPlayLabel: document.getElementById('menu-play-label'),
+    menuBtnPlay: document.getElementById('menu-btn-play'),
+    menuBtnInstructions: document.getElementById('menu-btn-instructions'),
+    menuBtnExit: document.getElementById('menu-btn-exit'),
+    menuBtnPatterns: document.getElementById('menu-btn-patterns'),
+    menuBtnTheme: document.getElementById('menu-btn-theme'),
+    menuBtnSound: document.getElementById('menu-btn-sound'),
+    btnHome: document.getElementById('btn-home'),
     metaTheme: document.getElementById('meta-theme-color'),
     stageWrap: document.getElementById('stage-wrap'),
     board: document.getElementById('board'),
@@ -902,7 +913,15 @@
 
     modalHelp: document.getElementById('modal-help'),
     btnCloseHelp: document.getElementById('btn-close-help'),
-    btnCloseHelpCta: document.getElementById('btn-close-help-cta')
+    btnCloseHelpCta: document.getElementById('btn-close-help-cta'),
+
+    modalExit: document.getElementById('modal-exit'),
+    exitDistilled: document.getElementById('exit-distilled'),
+    exitMoves: document.getElementById('exit-moves'),
+    exitTime: document.getElementById('exit-time'),
+    exitNote: document.getElementById('exit-note'),
+    btnExitReturn: document.getElementById('btn-exit-return'),
+    btnExitClose: document.getElementById('btn-exit-close')
   };
 
   const sound = new SoundEngine();
@@ -926,6 +945,9 @@
     usedExtraFlask: false,
     hintPair: null,
     solved: false,
+    menuOpen: true,
+    sessionStartTime: Date.now(),
+    sessionMoves: 0,
     startTime: Date.now(),
     toastTimer: null,
     lastPouredMeta: null,
@@ -959,7 +981,63 @@
     applyTheme(state.progress.theme);
     applyPatterns(state.progress.patterns);
     sound.enabled = state.progress.sound !== false;
-    els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
+    syncUtilityButtons();
+  }
+
+  function syncUtilityButtons() {
+    if (els.btnSound) els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
+    if (els.menuBtnSound) els.menuBtnSound.setAttribute('aria-pressed', String(sound.enabled));
+    if (els.btnPatterns) els.btnPatterns.setAttribute('aria-pressed', String(!!state.progress.patterns));
+    if (els.menuBtnPatterns) els.menuBtnPatterns.setAttribute('aria-pressed', String(!!state.progress.patterns));
+  }
+
+  function updateMenuSummary() {
+    const solvedCount = LEVELS.filter((l) => (state.progress.stars[l.id] || 0) > 0).length;
+    const lvlNum = state.levelIndex + 1;
+    if (els.menuProgressText) {
+      if (solvedCount === 0 && state.moves === 0) {
+        els.menuProgressText.textContent = `Level ${lvlNum} Ready · ${LEVELS.length} Reservoirs`;
+      } else {
+        els.menuProgressText.textContent = `${solvedCount} / ${LEVELS.length} Distilled · Level ${lvlNum}`;
+      }
+    }
+    if (els.menuPlayLabel) {
+      els.menuPlayLabel.textContent = (solvedCount > 0 || state.moves > 0) ? `Play · Lvl ${lvlNum}` : 'Play';
+    }
+  }
+
+  function showMainMenu() {
+    state.menuOpen = true;
+    updateMenuSummary();
+    els.modalWin.hidden = true;
+    els.modalLevels.hidden = true;
+    els.modalExit.hidden = true;
+    els.mainMenu.classList.remove('is-hidden');
+    els.appShell.classList.add('is-hidden-behind-menu');
+  }
+
+  function startGameFromMenu() {
+    state.menuOpen = false;
+    els.modalExit.hidden = true;
+    els.modalHelp.hidden = true;
+    els.mainMenu.classList.add('is-hidden');
+    els.appShell.classList.remove('is-hidden-behind-menu');
+    sound.select();
+    requestAnimationFrame(() => {
+      fx.resize();
+      renderBoard();
+      updateHUD();
+    });
+  }
+
+  function openExitModal() {
+    const solvedCount = LEVELS.filter((l) => (state.progress.stars[l.id] || 0) > 0).length;
+    if (els.exitDistilled) els.exitDistilled.textContent = `${solvedCount}/${LEVELS.length}`;
+    if (els.exitMoves) els.exitMoves.textContent = String(state.sessionMoves);
+    if (els.exitTime) els.exitTime.textContent = formatTime(Date.now() - state.sessionStartTime);
+    if (els.exitNote) els.exitNote.hidden = true;
+    els.modalExit.hidden = false;
+    sound.deselect();
   }
 
   function saveProgress() {
@@ -979,8 +1057,8 @@
 
   function applyPatterns(on) {
     els.html.setAttribute('data-patterns', on ? 'true' : 'false');
-    els.btnPatterns.setAttribute('aria-pressed', String(!!on));
     state.progress.patterns = !!on;
+    syncUtilityButtons();
   }
 
   function showToast(msg, duration = 2000) {
@@ -1079,6 +1157,10 @@
   // 7. Dynamic Responsive Layout (Fits any desktop or mobile viewport in 100dvh)
   // ------------------------------------------------------------------------
   function computeRowSplit(count, stageW, stageH) {
+    // Wide short landscape viewports (e.g. phone landscape): keep everything in 1 clean panoramic row
+    if (stageW >= stageH * 1.9 && stageW >= count * 56) {
+      return [count];
+    }
     if (count <= 5) {
       // On narrow portrait screens, split 5 vessels to keep them lush and tappable
       if (count === 5 && stageW < 420 && stageH > stageW * 1.1) {
@@ -1090,8 +1172,8 @@
       const top = Math.ceil(count / 2);
       return [top, count - top];
     }
-    // 11-12 vessels: 2 rows on wide/landscape, 3 balanced rows on very narrow portrait
-    if (stageW < 430 && stageH > stageW * 1.35) {
+    // 11-12 vessels: 3 balanced rows only on tall narrow portrait screens
+    if (stageW < 420 && stageH >= 500) {
       const r1 = Math.ceil(count / 3);
       const r2 = Math.ceil((count - r1) / 2);
       return [r1, r2, count - r1 - r2];
@@ -1103,27 +1185,27 @@
   function layoutBoard() {
     const rect = els.stageWrap.getBoundingClientRect();
     const stageW = Math.max(240, rect.width - 16);
-    const stageH = Math.max(200, rect.height - 28);
+    const stageH = Math.max(180, rect.height - 24);
     const count = state.vessels.length;
     const rows = computeRowSplit(count, stageW, stageH);
     const maxCols = Math.max(...rows);
     const numRows = rows.length;
 
-    const gapX = Math.round(Math.max(10, Math.min(28, stageW / (maxCols * 4.6))));
-    const gapY = Math.round(Math.max(26, Math.min(48, numRows === 1 ? 0 : stageH * 0.085)));
-    const headRoom = numRows === 1 ? 56 : 36; // space for lift, stopper & key hints
+    const gapX = Math.round(Math.max(8, Math.min(28, stageW / (maxCols * 4.8))));
+    const gapY = Math.round(Math.max(18, Math.min(48, numRows === 1 ? 0 : stageH * 0.065)));
+    const headRoom = numRows === 1 ? (stageH < 280 ? 34 : 56) : (stageH < 460 ? 28 : 36);
 
     const availW = (stageW - gapX * (maxCols - 1)) / maxCols;
     const availHPerRow = (stageH - gapY * (numRows - 1) - headRoom * numRows) / numRows;
 
     // Vessel height = rim(~10px) + topPad(10) + 4*slotH + bottomPad(5)
-    // Aspect target: slotH ~= vesselW * 0.64 (classic sleek lab tube)
-    const maxWFromWidth = availW - 14;
+    // Aspect target: slotH ~= vesselW * 0.66 (classic sleek lab tube)
+    const maxWFromWidth = availW - 12;
     const maxWFromHeight = (availHPerRow - 24) / (4 * 0.66);
 
-    const vesselW = Math.round(Math.max(40, Math.min(82, maxWFromWidth, maxWFromHeight)));
-    const slotH = Math.round(Math.max(28, Math.min(54, Math.min(vesselW * 0.66, (availHPerRow - 24) / 4))));
-    const rimH = Math.round(Math.max(9, Math.min(13, vesselW * 0.16)));
+    const vesselW = Math.round(Math.max(36, Math.min(82, maxWFromWidth, maxWFromHeight)));
+    const slotH = Math.round(Math.max(24, Math.min(54, Math.min(vesselW * 0.66, (availHPerRow - 24) / 4))));
+    const rimH = Math.round(Math.max(8, Math.min(13, vesselW * 0.16)));
 
     els.board.style.setProperty('--vessel-w', `${vesselW}px`);
     els.board.style.setProperty('--slot-h', `${slotH}px`);
@@ -1474,6 +1556,7 @@
     const moved = from.layers.splice(from.layers.length - amt, amt);
     to.layers.push(...moved);
     state.moves++;
+    state.sessionMoves++;
     state.selected = null;
     state.hintPair = null;
     fx.clearHintArc();
@@ -1696,6 +1779,61 @@
   // ------------------------------------------------------------------------
   function wireEvents() {
     els.btnLevels.addEventListener('click', openLevelsModal);
+    els.btnHome.addEventListener('click', () => {
+      sound.deselect();
+      showMainMenu();
+    });
+
+    // Main Menu Controls
+    els.menuBtnPlay.addEventListener('click', startGameFromMenu);
+    els.menuBtnInstructions.addEventListener('click', () => {
+      sound.select();
+      els.modalHelp.hidden = false;
+    });
+    els.menuBtnExit.addEventListener('click', openExitModal);
+
+    els.btnExitReturn.addEventListener('click', () => {
+      els.modalExit.hidden = true;
+      sound.select();
+    });
+    els.btnExitClose.addEventListener('click', () => {
+      try {
+        window.close();
+      } catch (_) {
+        // Ignore browser close restriction
+      }
+      if (!window.closed && els.exitNote) {
+        els.exitNote.hidden = false;
+      }
+    });
+    els.modalExit.addEventListener('click', (e) => {
+      if (e.target === els.modalExit) els.modalExit.hidden = true;
+    });
+
+    const togglePatterns = () => {
+      applyPatterns(!state.progress.patterns);
+      saveProgress();
+      if (!state.menuOpen) {
+        showToast(state.progress.patterns ? 'Colour symbols enabled' : 'Colour symbols hidden');
+      }
+    };
+    const toggleTheme = () => {
+      const next = state.progress.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      saveProgress();
+    };
+    const toggleSound = () => {
+      sound.enabled = !sound.enabled;
+      state.progress.sound = sound.enabled;
+      syncUtilityButtons();
+      saveProgress();
+      if (sound.enabled) sound.select();
+    };
+
+    els.menuBtnPatterns.addEventListener('click', togglePatterns);
+    els.menuBtnTheme.addEventListener('click', toggleTheme);
+    els.menuBtnSound.addEventListener('click', toggleSound);
+
     els.btnCloseLevels.addEventListener('click', () => (els.modalLevels.hidden = true));
     els.modalLevels.addEventListener('click', (e) => {
       if (e.target === els.modalLevels) els.modalLevels.hidden = true;
@@ -1716,25 +1854,9 @@
       if (e.target === els.modalHelp) els.modalHelp.hidden = true;
     });
 
-    els.btnPatterns.addEventListener('click', () => {
-      applyPatterns(!state.progress.patterns);
-      saveProgress();
-      showToast(state.progress.patterns ? 'Colour symbols enabled' : 'Colour symbols hidden');
-    });
-
-    els.btnTheme.addEventListener('click', () => {
-      const next = state.progress.theme === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      saveProgress();
-    });
-
-    els.btnSound.addEventListener('click', () => {
-      sound.enabled = !sound.enabled;
-      state.progress.sound = sound.enabled;
-      els.btnSound.setAttribute('aria-pressed', String(sound.enabled));
-      saveProgress();
-      if (sound.enabled) sound.select();
-    });
+    els.btnPatterns.addEventListener('click', togglePatterns);
+    els.btnTheme.addEventListener('click', toggleTheme);
+    els.btnSound.addEventListener('click', toggleSound);
 
     els.btnUndo.addEventListener('click', undoMove);
     els.btnHint.addEventListener('click', showHint);
@@ -1768,13 +1890,21 @@
       if (e.key === 'Escape') {
         els.modalHelp.hidden = true;
         els.modalLevels.hidden = true;
-        if (state.selected !== null) {
+        els.modalExit.hidden = true;
+        if (!state.menuOpen && state.selected !== null) {
           state.selected = null;
           renderBoard();
         }
         return;
       }
-      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden;
+      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden;
+      if (state.menuOpen) {
+        if (!anyModalOpen) {
+          if (e.key === 'Enter') startGameFromMenu();
+          else if (e.key.toLowerCase() === 'i') els.modalHelp.hidden = false;
+        }
+        return;
+      }
       if (anyModalOpen) return;
 
       const k = e.key.toLowerCase();
@@ -1831,4 +1961,5 @@
   wireEvents();
   const startIdx = Math.max(0, Math.min(LEVELS.length - 1, Number(state.progress.currentLevel) || 0));
   loadLevel(startIdx);
+  showMainMenu();
 })();
