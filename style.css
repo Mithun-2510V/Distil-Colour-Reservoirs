@@ -2883,3 +2883,429 @@ html[data-theme="dark"] .mini-tag.is-gold { color: #fbbf24; }
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   2D Colourful Laboratory Environment (Tanks, Pipes, Mixers & Target Bench)
+   ========================================================================== */
+
+.stage-wrap {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(238, 245, 252, 0.54) 72%, rgba(226, 236, 248, 0.62) 100%);
+  border: 1px solid var(--border-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), var(--shadow-sm);
+}
+
+html[data-theme="dark"] .stage-wrap {
+  background: linear-gradient(180deg, rgba(20, 29, 48, 0.56) 0%, rgba(15, 23, 39, 0.72) 74%, rgba(11, 17, 30, 0.86) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow-md);
+}
+
+.lab-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Soft lab tile grid */
+.lab-wall-pattern {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.085) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.085) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 85%, transparent 100%);
+}
+
+/* Soft overhead lab light cones */
+.lab-light {
+  position: absolute;
+  top: -18px;
+  width: 30%;
+  height: 55%;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: 0.42;
+}
+
+.light-left {
+  left: 2%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34), transparent 72%);
+}
+
+.light-center {
+  left: 35%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.65), transparent 70%);
+}
+
+.light-right {
+  right: 2%;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.32), transparent 72%);
+}
+
+html[data-theme="dark"] .light-center {
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.22), transparent 72%);
+}
+
+/* SVG Pipework Network */
+.lab-pipes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
+}
+
+.pipe-casing {
+  stroke: url(#pipeMetal);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pipe-thin {
+  stroke-width: 9;
+}
+
+.pipe-flow {
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 18 28;
+  animation: pipeFlowMove 3.2s linear infinite;
+  opacity: 0.72;
+}
+
+.flow-coral { stroke: #f43f5e; animation-duration: 3.1s; }
+.flow-emerald { stroke: #10b981; animation-duration: 3.5s; }
+.flow-azure { stroke: #0ea5e9; animation-duration: 2.9s; }
+.flow-amber { stroke: #f59e0b; animation-duration: 3.3s; }
+
+@keyframes pipeFlowMove {
+  from { stroke-dashoffset: 92; }
+  to { stroke-dashoffset: 0; }
+}
+
+.pipe-joints rect {
+  fill: rgba(148, 163, 184, 0.52);
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 1;
+}
+
+html[data-theme="dark"] .pipe-joints rect {
+  fill: rgba(100, 116, 139, 0.55);
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.pipe-valve {
+  fill: var(--bg-surface-strong);
+  stroke: rgba(100, 116, 139, 0.55);
+  stroke-width: 2;
+}
+
+.pipe-valve-core {
+  fill: var(--accent);
+}
+
+/* Colourful Flanking Supply Water Tanks */
+.lab-tank-cluster {
+  position: absolute;
+  top: 22%;
+  bottom: 14%;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 2;
+  opacity: 0.72;
+}
+
+.lab-tank-cluster.left {
+  left: 22px;
+}
+
+.lab-tank-cluster.right {
+  right: 22px;
+}
+
+.lab-tank {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  height: min(210px, 68%);
+}
+
+.lab-tank-sm {
+  width: 34px;
+  height: min(148px, 48%);
+}
+
+.lab-tank-cap {
+  width: 78%;
+  height: 11px;
+  border-radius: 8px 8px 2px 2px;
+  background: linear-gradient(180deg, rgba(226, 232, 240, 0.92), rgba(148, 163, 184, 0.7));
+  border: 1.5px solid var(--glass-border-strong);
+  margin-bottom: -2px;
+  z-index: 2;
+}
+
+html[data-theme="dark"] .lab-tank-cap {
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.45), rgba(51, 65, 85, 0.75));
+}
+
+.lab-tank-glass {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  border-radius: 10px;
+  border: 1.8px solid var(--glass-border-strong);
+  background: var(--glass-bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 2px;
+  box-shadow: inset 4px 0 8px rgba(255, 255, 255, 0.34), 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.lab-tank-glass::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 5px;
+  width: 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), transparent 90%);
+  opacity: 0.6;
+  z-index: 3;
+}
+
+.lab-tank-ticks {
+  position: absolute;
+  top: 16%;
+  bottom: 16%;
+  right: 3px;
+  width: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  z-index: 3;
+  opacity: 0.42;
+}
+
+.lab-tank-ticks span {
+  height: 1.5px;
+  width: 100%;
+  background: var(--ink-muted);
+  border-radius: 2px;
+}
+
+.lab-tank-liquid {
+  position: relative;
+  width: 100%;
+  height: var(--lt-h, 68%);
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--lt-top), var(--lt-mid) 52%, var(--lt-bot));
+  overflow: hidden;
+}
+
+.lab-tank-wave {
+  position: absolute;
+  top: -6px;
+  left: -30%;
+  width: 160%;
+  height: 12px;
+  border-radius: 45%;
+  background: rgba(255, 255, 255, 0.32);
+  animation: waveSlosh var(--lt-dur, 4.8s) ease-in-out infinite alternate;
+}
+
+.lab-bub {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.56);
+  animation: mBubble 4.2s ease-in-out infinite;
+}
+
+.lab-bub.lb1 { width: 5px; height: 5px; left: 28%; bottom: 18%; }
+.lab-bub.lb2 { width: 3.5px; height: 3.5px; right: 26%; bottom: 38%; animation-delay: 1.6s; }
+
+.lab-tank-base {
+  width: 88%;
+  height: 8px;
+  border-radius: 2px 2px 6px 6px;
+  background: rgba(148, 163, 184, 0.52);
+  border: 1px solid var(--glass-border-strong);
+  margin-top: -1px;
+}
+
+/* Compact Mixing Beaker / Flask Silhouettes */
+.lab-mixer {
+  width: 48px;
+  height: 44px;
+  margin-bottom: -2px;
+  opacity: 0.78;
+}
+
+.lab-mixer svg {
+  width: 100%;
+  height: 100%;
+}
+
+.mixer-glass {
+  fill: rgba(255, 255, 255, 0.25);
+  stroke: var(--glass-border-strong);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.mixer-liq-a {
+  fill: #a78bfa;
+  fill-opacity: 0.72;
+}
+
+.mixer-liq-b {
+  fill: #2dd4bf;
+  fill-opacity: 0.72;
+}
+
+/* Subtle Corner Micro-Labels */
+.lab-micro-label {
+  position: absolute;
+  top: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  opacity: 0.58;
+}
+
+.lbl-left { left: 18px; }
+.lbl-right { right: 18px; }
+
+/* Porcelain / Brushed Lab Workbench Along Bottom */
+.lab-bench {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36px;
+  display: flex;
+  flex-direction: column;
+  z-index: 1;
+}
+
+.lab-bench-surface {
+  height: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(203, 213, 225, 0.52));
+  border-top: 1.5px solid rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="dark"] .lab-bench-surface {
+  background: linear-gradient(180deg, rgba(51, 65, 85, 0.62), rgba(30, 41, 59, 0.72));
+  border-top: 1.5px solid rgba(148, 163, 184, 0.24);
+}
+
+.lab-bench-apron {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.18), rgba(100, 116, 139, 0.16));
+  border-top: 1px solid var(--border-soft);
+}
+
+.bench-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  opacity: 0.68;
+}
+
+.bench-rivet {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(100, 116, 139, 0.42);
+}
+
+/* Keep playable board clearly framed above lab bench */
+.board {
+  padding-bottom: 34px;
+}
+
+/* Responsive Scaling so Gameplay Elements Always Stay Clear on One Screen */
+@media (max-width: 1020px) {
+  .lab-mixer {
+    display: none;
+  }
+  .lab-tank-sm {
+    display: none;
+  }
+  .lab-tank-cluster.left { left: 10px; }
+  .lab-tank-cluster.right { right: 10px; }
+  .lab-tank {
+    width: 30px;
+    opacity: 0.48;
+  }
+}
+
+@media (max-width: 720px) {
+  .lab-tank-cluster,
+  .lab-micro-label {
+    display: none;
+  }
+  .lab-pipes {
+    opacity: 0.42;
+  }
+  .lab-bench {
+    height: 26px;
+  }
+  .lab-bench-surface {
+    height: 8px;
+  }
+  .bench-tag {
+    font-size: 0.52rem;
+    letter-spacing: 0.1em;
+  }
+  .board {
+    padding-bottom: 24px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .lab-tank-cluster,
+  .lab-micro-label {
+    display: none;
+  }
+  .lab-pipes {
+    opacity: 0.35;
+  }
+  .lab-bench {
+    height: 20px;
+  }
+  .lab-bench-surface {
+    height: 6px;
+  }
+  .board {
+    padding-bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipe-flow,
+  .lab-tank-wave,
+  .lab-bub {
+    animation: none !important;
+  }
+}

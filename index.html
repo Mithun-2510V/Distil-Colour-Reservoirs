@@ -328,6 +328,146 @@
 
     <!-- Hero Playfield Stage -->
     <main class="stage-wrap" id="stage-wrap">
+      <!-- 2D Colourful Laboratory Environment Backdrop -->
+      <div class="lab-backdrop" aria-hidden="true">
+        <!-- Subtle studio lab wall grid & overhead soft light cones -->
+        <div class="lab-wall-pattern"></div>
+        <div class="lab-light light-left"></div>
+        <div class="lab-light light-center"></div>
+        <div class="lab-light light-right"></div>
+
+        <!-- SVG Pipework Network Connecting Tanks, Mixing Area & Target Rack -->
+        <svg class="lab-pipes" viewBox="0 0 1200 540" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="pipeMetal" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.48" />
+              <stop offset="50%" stop-color="#cbd5e1" stop-opacity="0.34" />
+              <stop offset="100%" stop-color="#64748b" stop-opacity="0.46" />
+            </linearGradient>
+          </defs>
+
+          <!-- Outer glass/metal pipe casings -->
+          <path class="pipe-casing" d="M 64 138 V 80 Q 64 56 88 56 H 1112 Q 1136 56 1136 80 V 138" />
+          <path class="pipe-casing" d="M 122 396 V 454 Q 122 478 146 478 H 1054 Q 1078 478 1078 454 V 396" />
+          <path class="pipe-casing" d="M 64 388 V 438 Q 64 478 104 478 H 160" />
+          <path class="pipe-casing" d="M 1136 388 V 438 Q 1136 478 1096 478 H 1040" />
+
+          <!-- Subtle vertical feeder pipes into the mixing rail -->
+          <path class="pipe-casing pipe-thin" d="M 300 56 V 104" />
+          <path class="pipe-casing pipe-thin" d="M 600 56 V 96" />
+          <path class="pipe-casing pipe-thin" d="M 900 56 V 104" />
+
+          <!-- Animated colourful flowing streams inside pipes -->
+          <path class="pipe-flow flow-coral" d="M 64 138 V 80 Q 64 56 88 56 H 600" />
+          <path class="pipe-flow flow-emerald" d="M 1136 138 V 80 Q 1136 56 1112 56 H 600" />
+          <path class="pipe-flow flow-azure" d="M 122 396 V 454 Q 122 478 146 478 H 600" />
+          <path class="pipe-flow flow-amber" d="M 1078 396 V 454 Q 1078 478 1054 478 H 600" />
+
+          <!-- Pipe flange collars / valves -->
+          <g class="pipe-joints">
+            <rect x="54" y="102" width="20" height="8" rx="3" />
+            <rect x="1126" y="102" width="20" height="8" rx="3" />
+            <rect x="292" y="92" width="16" height="8" rx="3" />
+            <rect x="592" y="84" width="16" height="8" rx="3" />
+            <rect x="892" y="92" width="16" height="8" rx="3" />
+            <circle cx="600" cy="56" r="10" class="pipe-valve" />
+            <circle cx="600" cy="56" r="4" class="pipe-valve-core" />
+            <circle cx="600" cy="478" r="10" class="pipe-valve" />
+            <circle cx="600" cy="478" r="4" class="pipe-valve-core" />
+            <rect x="112" y="422" width="20" height="8" rx="3" />
+            <rect x="1068" y="422" width="20" height="8" rx="3" />
+          </g>
+        </svg>
+
+        <!-- Left Colourful Supply Water Tanks -->
+        <div class="lab-tank-cluster left">
+          <div class="lab-tank tank-coral">
+            <div class="lab-tank-cap"></div>
+            <div class="lab-tank-glass">
+              <div class="lab-tank-ticks"><span></span><span></span><span></span></div>
+              <div class="lab-tank-liquid" style="--lt-h: 74%; --lt-top: #ff8fa3; --lt-mid: #f43f5e; --lt-bot: #be123c; --lt-dur: 4.8s;">
+                <div class="lab-tank-wave"></div>
+                <i class="lab-bub lb1"></i>
+                <i class="lab-bub lb2"></i>
+              </div>
+            </div>
+            <div class="lab-tank-base"></div>
+          </div>
+
+          <div class="lab-tank lab-tank-sm tank-azure">
+            <div class="lab-tank-cap"></div>
+            <div class="lab-tank-glass">
+              <div class="lab-tank-ticks"><span></span><span></span></div>
+              <div class="lab-tank-liquid" style="--lt-h: 62%; --lt-top: #7dd3fc; --lt-mid: #0ea5e9; --lt-bot: #0369a1; --lt-dur: 5.4s;">
+                <div class="lab-tank-wave"></div>
+                <i class="lab-bub lb1"></i>
+              </div>
+            </div>
+            <div class="lab-tank-base"></div>
+          </div>
+
+          <!-- Compact Mixing Beaker Silhouette -->
+          <div class="lab-mixer mixer-left">
+            <svg viewBox="0 0 64 56" fill="none">
+              <path d="M22 6h20v6l13 24a12 12 0 0 1-10.6 17.6H19.6A12 12 0 0 1 9 36L22 12V6Z" class="mixer-glass" />
+              <path d="M14.5 36.5Q23 32 32 36.5T49.5 36.5L51.2 40a8 8 0 0 1-7.1 11.4H19.9A8 8 0 0 1 12.8 40l1.7-3.5Z" class="mixer-liq-a" />
+              <circle cx="26" cy="43" r="2.2" fill="#fff" fill-opacity="0.65" />
+              <circle cx="38" cy="45" r="1.5" fill="#fff" fill-opacity="0.5" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Right Colourful Supply Water Tanks -->
+        <div class="lab-tank-cluster right">
+          <div class="lab-tank lab-tank-sm tank-amber">
+            <div class="lab-tank-cap"></div>
+            <div class="lab-tank-glass">
+              <div class="lab-tank-ticks"><span></span><span></span></div>
+              <div class="lab-tank-liquid" style="--lt-h: 66%; --lt-top: #fde047; --lt-mid: #f59e0b; --lt-bot: #b45309; --lt-dur: 5.1s;">
+                <div class="lab-tank-wave"></div>
+                <i class="lab-bub lb1"></i>
+              </div>
+            </div>
+            <div class="lab-tank-base"></div>
+          </div>
+
+          <div class="lab-tank tank-emerald">
+            <div class="lab-tank-cap"></div>
+            <div class="lab-tank-glass">
+              <div class="lab-tank-ticks"><span></span><span></span><span></span></div>
+              <div class="lab-tank-liquid" style="--lt-h: 78%; --lt-top: #6ee7b7; --lt-mid: #10b981; --lt-bot: #047857; --lt-dur: 4.5s;">
+                <div class="lab-tank-wave"></div>
+                <i class="lab-bub lb1"></i>
+                <i class="lab-bub lb2"></i>
+              </div>
+            </div>
+            <div class="lab-tank-base"></div>
+          </div>
+
+          <!-- Compact Round-Bottom Mixing Flask Silhouette -->
+          <div class="lab-mixer mixer-right">
+            <svg viewBox="0 0 64 56" fill="none">
+              <path d="M25 6h14v12.5A18 18 0 1 1 25 18.5V6Z" class="mixer-glass" />
+              <path d="M16 36Q24 31.5 32 36T48 36a15 15 0 1 1-32 0Z" class="mixer-liq-b" />
+              <circle cx="28" cy="42" r="2" fill="#fff" fill-opacity="0.65" />
+              <circle cx="37" cy="40" r="1.4" fill="#fff" fill-opacity="0.52" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Subtle Lab Bench Shelf & Micro Labels -->
+        <div class="lab-micro-label lbl-left">Supply Tanks</div>
+        <div class="lab-micro-label lbl-right">Target Rack</div>
+        <div class="lab-bench">
+          <div class="lab-bench-surface"></div>
+          <div class="lab-bench-apron">
+            <span class="bench-rivet"></span>
+            <span class="bench-tag">Mixing &amp; Distillation Bench</span>
+            <span class="bench-rivet"></span>
+          </div>
+        </div>
+      </div>
+
       <div class="board" id="board" role="group" aria-label="Colour reservoirs board"></div>
       <canvas class="fx-canvas" id="fx-canvas" aria-hidden="true"></canvas>
 
