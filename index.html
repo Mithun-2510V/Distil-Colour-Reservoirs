@@ -524,6 +524,14 @@
           </span>
           <span class="pt-active-dot" aria-hidden="true"></span>
         </button>
+
+        <button class="primary-tank tank-mixer-btn" id="btn-mixer" type="button" aria-label="Open Colour Mixer">
+          <span class="mixer-btn-drop" id="mixer-btn-drop" aria-hidden="true"></span>
+          <span class="pt-info">
+            <span class="pt-name">Mix</span>
+            <span class="pt-qty" id="mixer-btn-label">Blend</span>
+          </span>
+        </button>
       </div>
     </section>
 
@@ -770,6 +778,97 @@
           </svg>
           <span id="help-start-label">Start Game</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Colour Mixer Lab Modal -->
+  <div class="modal-backdrop" id="modal-mixer" hidden>
+    <div class="modal-card mixer-card" role="dialog" aria-modal="true" aria-labelledby="mixer-title">
+      <div class="modal-head">
+        <div>
+          <span class="instructions-kicker">Mixing System</span>
+          <h2 class="modal-title" id="mixer-title">Colour Mixer Lab</h2>
+          <p class="modal-sub">Combine two or more colours to create a new blend.</p>
+        </div>
+        <button class="icon-btn close-btn" id="btn-close-mixer" type="button" aria-label="Close mixer">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Select 2 or 3 primary colours -->
+      <div class="mixer-select-grid" role="group" aria-label="Choose colours to mix">
+        <button class="mixer-pick pick-red" id="mix-pick-red" data-mix="red" type="button" aria-pressed="false">
+          <span class="pick-swatch"></span>
+          <span class="pick-name">Red</span>
+          <span class="pick-stock mono" id="mix-stock-red">4/4</span>
+        </button>
+        <button class="mixer-pick pick-blue" id="mix-pick-blue" data-mix="blue" type="button" aria-pressed="false">
+          <span class="pick-swatch"></span>
+          <span class="pick-name">Blue</span>
+          <span class="pick-stock mono" id="mix-stock-blue">4/4</span>
+        </button>
+        <button class="mixer-pick pick-yellow" id="mix-pick-yellow" data-mix="yellow" type="button" aria-pressed="false">
+          <span class="pick-swatch"></span>
+          <span class="pick-name">Yellow</span>
+          <span class="pick-stock mono" id="mix-stock-yellow">4/4</span>
+        </button>
+      </div>
+
+      <!-- Live Formula & Visual Result Container -->
+      <div class="mixer-result-stage">
+        <div class="mixer-formula" id="mixer-formula">Select 2 or more colours to mix</div>
+        <div class="mixer-preview-row">
+          <div class="mixer-result-vessel" id="mixer-result-vessel" aria-hidden="true">
+            <div class="mixer-result-rim"></div>
+            <div class="mixer-result-body">
+              <div class="mixer-result-liquid" id="mixer-result-liquid">
+                <div class="m-wave"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mixer-result-info">
+            <span class="mixer-result-kicker">Resulting Colour</span>
+            <strong class="mixer-result-name" id="mixer-result-name">—</strong>
+            <span class="mixer-result-hex mono" id="mixer-result-hex">Pick Red, Blue or Yellow</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Mixing Recipes -->
+      <div class="mixer-recipes">
+        <button class="recipe-chip" data-recipe="red,blue" type="button">
+          <span class="rc-dot" style="background:#f43f5e"></span>+
+          <span class="rc-dot" style="background:#0ea5e9"></span>=
+          <span class="rc-dot" style="background:#8b5cf6"></span>
+          <strong>Purple</strong>
+        </button>
+        <button class="recipe-chip" data-recipe="red,yellow" type="button">
+          <span class="rc-dot" style="background:#f43f5e"></span>+
+          <span class="rc-dot" style="background:#f59e0b"></span>=
+          <span class="rc-dot" style="background:#f97316"></span>
+          <strong>Orange</strong>
+        </button>
+        <button class="recipe-chip" data-recipe="blue,yellow" type="button">
+          <span class="rc-dot" style="background:#0ea5e9"></span>+
+          <span class="rc-dot" style="background:#f59e0b"></span>=
+          <span class="rc-dot" style="background:#10b981"></span>
+          <strong>Green</strong>
+        </button>
+        <button class="recipe-chip" data-recipe="red,blue,yellow" type="button">
+          <span class="rc-dot" style="background:#f43f5e"></span>+
+          <span class="rc-dot" style="background:#0ea5e9"></span>+
+          <span class="rc-dot" style="background:#f59e0b"></span>=
+          <span class="rc-dot" style="background:#92400e"></span>
+          <strong>Bronze</strong>
+        </button>
+      </div>
+
+      <div class="modal-actions mixer-actions">
+        <button class="btn-secondary" id="btn-mixer-clear" type="button">Clear</button>
+        <button class="btn-primary" id="btn-mixer-use" type="button" disabled>Use Mixed Colour</button>
       </div>
     </div>
   </div>

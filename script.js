@@ -98,10 +98,68 @@
       accent: '#84cc16',
       glow: 'rgba(132, 204, 22, 0.44)',
       svg: '<path d="M6 18 18 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+    },
+    bronze: {
+      name: 'Bronze',
+      top: '#d97706',
+      mid: '#92400e',
+      bot: '#5c280a',
+      accent: '#b45309',
+      glow: 'rgba(180, 83, 9, 0.45)',
+      svg: '<path d="M12 4.5 18 8v8l-6 3.5L6 16V8l6-3.5Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>'
     }
   };
 
-  const COLOUR_KEYS = Object.keys(COLOURS);
+  // Keep random puzzle generator palette bright (excludes secondary mixed bronze)
+  const COLOUR_KEYS = Object.keys(COLOURS).filter((k) => k !== 'bronze');
+
+  // Exact Primary-Pigment Colour Mixing System
+  // Red + Blue = Purple | Red + Yellow = Orange | Blue + Yellow = Green | R+B+Y = Bronze
+  const PRIMARY_COMPONENTS = {
+    coral: ['red'],
+    azure: ['blue'],
+    amber: ['yellow'],
+    violet: ['red', 'blue'],
+    tangerine: ['red', 'yellow'],
+    emerald: ['blue', 'yellow'],
+    bronze: ['red', 'blue', 'yellow'],
+    teal: ['blue', 'yellow'],
+    magenta: ['red', 'blue'],
+    indigo: ['red', 'blue'],
+    lime: ['blue', 'yellow']
+  };
+
+  function getMixDisplayName(colourKey) {
+    if (colourKey === 'coral') return 'Red';
+    if (colourKey === 'azure') return 'Blue';
+    if (colourKey === 'amber') return 'Yellow';
+    if (colourKey === 'violet') return 'Purple';
+    if (colourKey === 'tangerine') return 'Orange';
+    if (colourKey === 'emerald') return 'Green';
+    if (colourKey === 'bronze') return 'Bronze';
+    return COLOURS[colourKey] ? COLOURS[colourKey].name : colourKey;
+  }
+
+  function resolveMixedColourKey(primaryList) {
+    const set = new Set(primaryList.filter((p) => p === 'red' || p === 'blue' || p === 'yellow'));
+    const hasR = set.has('red');
+    const hasB = set.has('blue');
+    const hasY = set.has('yellow');
+    if (hasR && hasB && hasY) return 'bronze';
+    if (hasR && hasB) return 'violet';     // Purple
+    if (hasR && hasY) return 'tangerine';  // Orange
+    if (hasB && hasY) return 'emerald';    // Green
+    if (hasR) return 'coral';              // Red
+    if (hasB) return 'azure';              // Blue
+    if (hasY) return 'amber';              // Yellow
+    return null;
+  }
+
+  function mixColourKeys(colourA, colourB) {
+    const compsA = PRIMARY_COMPONENTS[colourA] || [];
+    const compsB = PRIMARY_COMPONENTS[colourB] || [];
+    return resolveMixedColourKey(compsA.concat(compsB));
+  }
 
   // ------------------------------------------------------------------------
   // 2. Deterministic RNG & Verified Curated Level Blueprints
@@ -902,6 +960,25 @@
     primaryQtyBlue: document.getElementById('primary-qty-blue'),
     primaryQtyYellow: document.getElementById('primary-qty-yellow'),
 
+    btnMixer: document.getElementById('btn-mixer'),
+    mixerBtnDrop: document.getElementById('mixer-btn-drop'),
+    mixerBtnLabel: document.getElementById('mixer-btn-label'),
+    modalMixer: document.getElementById('modal-mixer'),
+    btnCloseMixer: document.getElementById('btn-close-mixer'),
+    mixPickRed: document.getElementById('mix-pick-red'),
+    mixPickBlue: document.getElementById('mix-pick-blue'),
+    mixPickYellow: document.getElementById('mix-pick-yellow'),
+    mixStockRed: document.getElementById('mix-stock-red'),
+    mixStockBlue: document.getElementById('mix-stock-blue'),
+    mixStockYellow: document.getElementById('mix-stock-yellow'),
+    mixerFormula: document.getElementById('mixer-formula'),
+    mixerResultVessel: document.getElementById('mixer-result-vessel'),
+    mixerResultLiquid: document.getElementById('mixer-result-liquid'),
+    mixerResultName: document.getElementById('mixer-result-name'),
+    mixerResultHex: document.getElementById('mixer-result-hex'),
+    btnMixerClear: document.getElementById('btn-mixer-clear'),
+    btnMixerUse: document.getElementById('btn-mixer-use'),
+
     btnDeadlockUndo: document.getElementById('btn-deadlock-undo'),
     btnDeadlockFlask: document.getElementById('btn-deadlock-flask'),
     btnDeadlockRestart: document.getElementById('btn-deadlock-restart'),
@@ -955,6 +1032,8 @@
     selected: null,
     selectedPrimary: null, // 'red' | 'blue' | 'yellow' | null
     primaryStock: { red: 4, blue: 4, yellow: 4 },
+    pendingMixColor: null, // e.g. 'violet' | 'tangerine' | 'emerald' | 'bronze'
+    mixerPicks: [], // array of 'red' | 'blue' | 'yellow'
     moves: 0,
     extraFlasksLeft: 1,
     usedExtraFlask: false,
@@ -1160,6 +1239,8 @@
     state.selected = null;
     state.selectedPrimary = null;
     state.primaryStock = { red: 4, blue: 4, yellow: 4 };
+    state.pendingMixColor = null;
+    state.mixerPicks = [];
     state.moves = 0;
     state.extraFlasksLeft = 1;
     state.usedExtraFlask = false;
@@ -1538,14 +1619,256 @@
     });
 
     if (els.board) {
-      if (state.selectedPrimary) {
+      const activeKey = state.pendingMixColor
+        ? state.pendingMixColor
+        : (state.selectedPrimary ? PRIMARY_META[state.selectedPrimary].colourKey : null);
+      if (activeKey) {
         els.board.classList.add('has-primary-selected');
-        const cObj = COLOURS[PRIMARY_META[state.selectedPrimary].colourKey];
-        els.board.style.setProperty('--primary-guide-color', cObj.accent);
+        els.board.style.setProperty('--primary-guide-color', COLOURS[activeKey].accent);
       } else {
         els.board.classList.remove('has-primary-selected');
       }
     }
+
+    // Update compact Mixer pill to preview any armed mixed colour
+    if (els.btnMixer && els.mixerBtnDrop && els.mixerBtnLabel) {
+      if (state.pendingMixColor) {
+        const mc = COLOURS[state.pendingMixColor];
+        els.btnMixer.classList.add('selected', 'has-mix');
+        els.btnMixer.style.setProperty('--pt-accent', mc.accent);
+        els.btnMixer.style.setProperty('--pt-glow', mc.glow);
+        els.btnMixer.style.setProperty('--pt-ring', mc.glow);
+        els.mixerBtnDrop.style.background = `linear-gradient(145deg, ${mc.top}, ${mc.mid}, ${mc.bot})`;
+        els.mixerBtnLabel.textContent = getMixDisplayName(state.pendingMixColor);
+      } else {
+        els.btnMixer.classList.remove('selected', 'has-mix');
+        els.btnMixer.style.setProperty('--pt-accent', '#8b5cf6');
+        els.btnMixer.style.setProperty('--pt-glow', 'rgba(139, 92, 246, 0.28)');
+        els.btnMixer.style.setProperty('--pt-ring', 'rgba(139, 92, 246, 0.34)');
+        els.mixerBtnDrop.style.background = 'conic-gradient(#f43f5e 0deg 120deg, #0ea5e9 120deg 240deg, #f59e0b 240deg 360deg)';
+        els.mixerBtnLabel.textContent = 'Blend';
+      }
+    }
+  }
+
+  function updateMixerModalUI() {
+    if (!els.modalMixer) return;
+    const stockEls = { red: els.mixStockRed, blue: els.mixStockBlue, yellow: els.mixStockYellow };
+    const pickEls = { red: els.mixPickRed, blue: els.mixPickBlue, yellow: els.mixPickYellow };
+
+    ['red', 'blue', 'yellow'].forEach((k) => {
+      const qty = Math.max(0, state.primaryStock[k] || 0);
+      if (stockEls[k]) stockEls[k].textContent = `${qty}/4`;
+      if (pickEls[k]) {
+        const picked = state.mixerPicks.includes(k);
+        pickEls[k].setAttribute('aria-pressed', String(picked));
+        pickEls[k].disabled = qty <= 0 && !picked;
+      }
+    });
+
+    const picks = state.mixerPicks;
+    const resultKey = picks.length >= 2 ? resolveMixedColourKey(picks) : null;
+
+    if (els.mixerFormula) {
+      if (picks.length === 0) {
+        els.mixerFormula.textContent = 'Select 2 or more colours to mix';
+      } else {
+        const chips = picks.map((k) => {
+          const cObj = COLOURS[PRIMARY_META[k].colourKey];
+          return `<span class="formula-chip"><span class="formula-dot" style="background:${cObj.mid}"></span>${PRIMARY_META[k].label}</span>`;
+        });
+        els.mixerFormula.innerHTML = chips.join(' <span>+</span> ') + (resultKey ? ' <span>=</span>' : ' <span>+ ?</span>');
+      }
+    }
+
+    if (resultKey) {
+      const mc = COLOURS[resultKey];
+      const name = getMixDisplayName(resultKey);
+      els.mixerResultVessel.style.setProperty('--mix-accent', mc.accent);
+      els.mixerResultVessel.style.setProperty('--mix-glow', mc.glow);
+      els.mixerResultLiquid.style.setProperty('--mix-h', picks.length === 3 ? '84%' : '68%');
+      els.mixerResultLiquid.style.setProperty('--mix-top', mc.top);
+      els.mixerResultLiquid.style.setProperty('--mix-mid', mc.mid);
+      els.mixerResultLiquid.style.setProperty('--mix-bot', mc.bot);
+      els.mixerResultName.textContent = name;
+      els.mixerResultName.style.color = mc.accent;
+      els.mixerResultHex.textContent = `${mc.mid.toUpperCase()} · ${picks.length} colours blended`;
+      els.btnMixerUse.disabled = false;
+      els.btnMixerUse.textContent = `Use ${name}`;
+    } else if (picks.length === 1) {
+      const mc = COLOURS[PRIMARY_META[picks[0]].colourKey];
+      els.mixerResultVessel.style.setProperty('--mix-accent', mc.accent);
+      els.mixerResultVessel.style.setProperty('--mix-glow', mc.glow);
+      els.mixerResultLiquid.style.setProperty('--mix-h', '36%');
+      els.mixerResultLiquid.style.setProperty('--mix-top', mc.top);
+      els.mixerResultLiquid.style.setProperty('--mix-mid', mc.mid);
+      els.mixerResultLiquid.style.setProperty('--mix-bot', mc.bot);
+      els.mixerResultName.textContent = PRIMARY_META[picks[0]].label;
+      els.mixerResultName.style.color = mc.accent;
+      els.mixerResultHex.textContent = 'Add another colour to blend';
+      els.btnMixerUse.disabled = true;
+      els.btnMixerUse.textContent = 'Use Mixed Colour';
+    } else {
+      els.mixerResultVessel.style.setProperty('--mix-accent', 'var(--glass-border-strong)');
+      els.mixerResultVessel.style.setProperty('--mix-glow', 'transparent');
+      els.mixerResultLiquid.style.setProperty('--mix-h', '0%');
+      els.mixerResultName.textContent = '—';
+      els.mixerResultName.style.color = 'var(--ink-primary)';
+      els.mixerResultHex.textContent = 'Pick Red, Blue or Yellow';
+      els.btnMixerUse.disabled = true;
+      els.btnMixerUse.textContent = 'Use Mixed Colour';
+    }
+  }
+
+  function openMixerModal() {
+    if (state.solved) return;
+    updateMixerModalUI();
+    els.modalMixer.hidden = false;
+    sound.select();
+  }
+
+  function toggleMixerPick(key) {
+    const idx = state.mixerPicks.indexOf(key);
+    if (idx >= 0) {
+      state.mixerPicks.splice(idx, 1);
+      sound.deselect();
+    } else {
+      if ((state.primaryStock[key] || 0) <= 0) {
+        sound.invalid();
+        showToast(`${PRIMARY_META[key].label} reservoir is empty`);
+        return;
+      }
+      state.mixerPicks.push(key);
+      sound.select();
+    }
+    updateMixerModalUI();
+  }
+
+  function applyMixerRecipe(recipeList) {
+    const valid = recipeList.filter((k) => (state.primaryStock[k] || 0) > 0);
+    state.mixerPicks = valid.length === recipeList.length ? [...recipeList] : valid;
+    sound.reveal();
+    updateMixerModalUI();
+    if (valid.length < recipeList.length) {
+      showToast('Some primary colours are empty — Undo or Restart to refill');
+    }
+  }
+
+  function commitMixedColour() {
+    if (state.mixerPicks.length < 2) return;
+    const resultKey = resolveMixedColourKey(state.mixerPicks);
+    if (!resultKey) return;
+    const canAfford = state.mixerPicks.every((k) => (state.primaryStock[k] || 0) > 0);
+    if (!canAfford) {
+      sound.invalid();
+      showToast('Not enough colour stock to mix');
+      return;
+    }
+
+    // Snapshot BEFORE consuming primary ingredients so Undo refunds them cleanly!
+    state.history.push({
+      vessels: cloneVessels(state.vessels),
+      moves: state.moves,
+      primaryStock: { ...state.primaryStock },
+      totalColours: state.totalColours,
+      pendingMixColor: state.pendingMixColor
+    });
+
+    state.mixerPicks.forEach((k) => {
+      state.primaryStock[k] = Math.max(0, state.primaryStock[k] - 1);
+    });
+    state.selectedPrimary = null;
+    state.selected = null;
+    state.pendingMixColor = resultKey;
+    state.mixerPicks = [];
+    els.modalMixer.hidden = true;
+    sound.reveal();
+    updateHUD();
+    showToast(`Mixed ${getMixDisplayName(resultKey)}! Tap any vessel to pour`);
+  }
+
+  function dispensePendingMixToVessel(toIdx) {
+    const colourKey = state.pendingMixColor;
+    const to = state.vessels[toIdx];
+    if (!colourKey || !to) return;
+    if (isVesselDistilled(to)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast('That vessel is already sealed');
+      return;
+    }
+
+    const topLayer = to.layers.length > 0 ? to.layers[to.layers.length - 1] : null;
+    const canMixIntoTop = topLayer && !topLayer.hidden && topLayer.color !== colourKey;
+    const mixedKey = canMixIntoTop ? mixColourKeys(topLayer.color, colourKey) : null;
+    const shouldBlendInPlace = !!(mixedKey && mixedKey !== topLayer.color);
+
+    if (!shouldBlendInPlace && to.layers.length >= to.cap) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast('That vessel is full');
+      return;
+    }
+
+    const stageRect = els.stageWrap.getBoundingClientRect();
+    const btnRect = els.btnMixer ? els.btnMixer.getBoundingClientRect() : null;
+    const fromPt = btnRect
+      ? { x: btnRect.left - stageRect.left + btnRect.width / 2, y: stageRect.height - 6 }
+      : { x: stageRect.width / 2, y: stageRect.height - 6 };
+    const toPt = getVesselAnchor(toIdx, 'surface');
+    const colourObj = COLOURS[colourKey];
+
+    state.history.push({
+      vessels: cloneVessels(state.vessels),
+      moves: state.moves,
+      primaryStock: { ...state.primaryStock },
+      totalColours: state.totalColours,
+      pendingMixColor: state.pendingMixColor
+    });
+
+    if (shouldBlendInPlace) {
+      const oldName = getMixDisplayName(topLayer.color);
+      topLayer.color = mixedKey;
+      state.moves++;
+      state.sessionMoves++;
+      state.totalColours = countColoursIn(state.vessels);
+      state.pendingMixColor = null;
+      state.lastPouredMeta = { to: toIdx, count: 1 };
+      renderBoard();
+      const mixedObj = COLOURS[mixedKey];
+      if (fromPt && toPt) fx.addStream(fromPt, toPt, colourObj, 1);
+      const center = getVesselAnchor(toIdx, 'center');
+      if (center) setTimeout(() => fx.burstDistil(center, mixedObj), 110);
+      sound.reveal();
+      showToast(`Mixed ${oldName} + ${getMixDisplayName(colourKey)} → ${getMixDisplayName(mixedKey)}!`);
+    } else {
+      to.layers.push({ color: colourKey, hidden: false });
+      state.moves++;
+      state.sessionMoves++;
+      state.totalColours = countColoursIn(state.vessels);
+      state.pendingMixColor = null;
+      state.lastPouredMeta = { to: toIdx, count: 1 };
+      renderBoard();
+      if (fromPt && toPt) fx.addStream(fromPt, toPt, colourObj, 1);
+      sound.pour(1);
+      showToast(`Added ${getMixDisplayName(colourKey)}!`);
+    }
+
+    if (isVesselDistilled(to)) {
+      const center = getVesselAnchor(toIdx, 'center');
+      if (center) setTimeout(() => fx.burstDistil(center, COLOURS[to.layers[0].color]), 140);
+      setTimeout(() => sound.distil(), 120);
+    }
+
+    if (isStateSolved(state.vessels)) {
+      state.solved = true;
+      els.deadlockBar.hidden = true;
+      updateHUD();
+      setTimeout(handleWin, 420);
+      return;
+    }
+    els.deadlockBar.hidden = getLegalMoves(state.vessels).length > 0;
+    updateHUD();
   }
 
   function handlePrimarySelect(key) {
@@ -1574,6 +1897,7 @@
     }
 
     state.selectedPrimary = key;
+    state.pendingMixColor = null;
     state.selected = null;
     state.hintPair = null;
     fx.clearHintArc();
@@ -1589,7 +1913,20 @@
     const qty = state.primaryStock[key] || 0;
     if (!meta || !to || qty <= 0) return;
 
-    if (isVesselDistilled(to) || to.layers.length >= to.cap) {
+    if (isVesselDistilled(to)) {
+      sound.invalid();
+      shakeVessel(toIdx);
+      showToast('That vessel is already sealed');
+      return;
+    }
+
+    // Check if pouring this primary colour mixes with the vessel's visible top colour!
+    const topLayer = to.layers.length > 0 ? to.layers[to.layers.length - 1] : null;
+    const canBlend = topLayer && !topLayer.hidden && topLayer.color !== meta.colourKey;
+    const blendedKey = canBlend ? mixColourKeys(topLayer.color, meta.colourKey) : null;
+    const shouldMix = !!(blendedKey && blendedKey !== topLayer.color);
+
+    if (!shouldMix && to.layers.length >= to.cap) {
       sound.invalid();
       shakeVessel(toIdx);
       showToast('That vessel is full or already sealed');
@@ -1606,16 +1943,27 @@
     const toPt = getVesselAnchor(toIdx, 'surface');
     const colourObj = COLOURS[meta.colourKey];
 
-    // Push full undo snapshot including primaryStock & totalColours
+    // Push full undo snapshot including primaryStock, totalColours & pendingMixColor
     state.history.push({
       vessels: cloneVessels(state.vessels),
       moves: state.moves,
       primaryStock: { ...state.primaryStock },
-      totalColours: state.totalColours
+      totalColours: state.totalColours,
+      pendingMixColor: state.pendingMixColor
     });
 
-    // Dispense 1 unit of selected primary colour into target vessel
-    to.layers.push({ color: meta.colourKey, hidden: false });
+    let toastMsg = '';
+    let burstColour = colourObj;
+    if (shouldMix) {
+      const oldName = getMixDisplayName(topLayer.color);
+      topLayer.color = blendedKey;
+      burstColour = COLOURS[blendedKey];
+      toastMsg = `Mixed ${oldName} + ${meta.label} → ${getMixDisplayName(blendedKey)}!`;
+    } else {
+      to.layers.push({ color: meta.colourKey, hidden: false });
+      toastMsg = `Added ${meta.label} (${qty - 1}/${meta.max} left)`;
+    }
+
     state.primaryStock[key] = qty - 1;
     state.moves++;
     state.sessionMoves++;
@@ -1635,15 +1983,22 @@
     if (fromPt && toPt) {
       fx.addStream(fromPt, toPt, colourObj, 1);
     }
-    sound.pour(1);
+
+    if (shouldMix) {
+      const center = getVesselAnchor(toIdx, 'center');
+      if (center) setTimeout(() => fx.burstDistil(center, burstColour), 100);
+      sound.reveal();
+    } else {
+      sound.pour(1);
+    }
 
     if (justDistilled) {
       const center = getVesselAnchor(toIdx, 'center');
-      if (center) setTimeout(() => fx.burstDistil(center, colourObj), 120);
+      if (center) setTimeout(() => fx.burstDistil(center, burstColour), 130);
       setTimeout(() => sound.distil(), 110);
-      showToast(`${meta.label} reservoir sealed!`);
+      showToast(`${getMixDisplayName(to.layers[0].color)} reservoir sealed!`);
     } else {
-      showToast(`Added ${meta.label} (${remaining}/${meta.max} left)`);
+      showToast(toastMsg);
     }
 
     if (isStateSolved(state.vessels)) {
@@ -1675,6 +2030,12 @@
     if (state.solved) return;
     const target = state.vessels[idx];
     if (!target) return;
+
+    // If a mixed colour from the Mixer Lab is armed, pour/blend it into the target vessel!
+    if (state.pendingMixColor) {
+      dispensePendingMixToVessel(idx);
+      return;
+    }
 
     // If a main colour reservoir (Red, Blue, Yellow) is active, dispense 1 unit into target vessel!
     if (state.selectedPrimary) {
@@ -1806,6 +2167,7 @@
     state.moves = prev.moves;
     if (prev.primaryStock) state.primaryStock = { ...prev.primaryStock };
     if (typeof prev.totalColours === 'number') state.totalColours = prev.totalColours;
+    state.pendingMixColor = prev.pendingMixColor || null;
     state.selected = null;
     state.selectedPrimary = null;
     state.hintPair = null;
@@ -2065,6 +2427,28 @@
     els.primaryBlue.addEventListener('click', () => handlePrimarySelect('blue'));
     els.primaryYellow.addEventListener('click', () => handlePrimarySelect('yellow'));
 
+    // Colour Mixer Lab controls
+    els.btnMixer.addEventListener('click', openMixerModal);
+    els.btnCloseMixer.addEventListener('click', () => (els.modalMixer.hidden = true));
+    els.modalMixer.addEventListener('click', (e) => {
+      if (e.target === els.modalMixer) els.modalMixer.hidden = true;
+    });
+    els.mixPickRed.addEventListener('click', () => toggleMixerPick('red'));
+    els.mixPickBlue.addEventListener('click', () => toggleMixerPick('blue'));
+    els.mixPickYellow.addEventListener('click', () => toggleMixerPick('yellow'));
+    els.btnMixerClear.addEventListener('click', () => {
+      state.mixerPicks = [];
+      sound.deselect();
+      updateMixerModalUI();
+    });
+    els.btnMixerUse.addEventListener('click', commitMixedColour);
+    els.modalMixer.querySelectorAll('.recipe-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const list = (chip.dataset.recipe || '').split(',').filter(Boolean);
+        applyMixerRecipe(list);
+      });
+    });
+
     els.btnDeadlockUndo.addEventListener('click', undoMove);
     els.btnDeadlockFlask.addEventListener('click', addExtraFlask);
     els.btnDeadlockRestart.addEventListener('click', restartLevel);
@@ -2093,15 +2477,17 @@
         els.modalHelp.hidden = true;
         els.modalLevels.hidden = true;
         els.modalExit.hidden = true;
-        if (!state.menuOpen && (state.selected !== null || state.selectedPrimary !== null)) {
+        els.modalMixer.hidden = true;
+        if (!state.menuOpen && (state.selected !== null || state.selectedPrimary !== null || state.pendingMixColor !== null)) {
           state.selected = null;
           state.selectedPrimary = null;
+          state.pendingMixColor = null;
           renderBoard();
           updatePrimaryReservoirsUI();
         }
         return;
       }
-      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden;
+      const anyModalOpen = !els.modalWin.hidden || !els.modalLevels.hidden || !els.modalHelp.hidden || !els.modalExit.hidden || !els.modalMixer.hidden;
       if (state.menuOpen) {
         if (!anyModalOpen) {
           if (e.key === 'Enter') startGameFromMenu();
@@ -2151,6 +2537,7 @@
       par: state.par,
       solved: state.solved,
       selectedPrimary: state.selectedPrimary,
+      pendingMixColor: state.pendingMixColor,
       primaryStock: { ...state.primaryStock },
       vessels: state.vessels.map((vs) => ({
         cap: vs.cap,
@@ -2158,6 +2545,8 @@
       }))
     }),
     solveCurrent: () => solvePuzzle(state.vessels, 15000),
+    mixColourKeys,
+    resolveMixedColourKey,
     loadLevel,
     LEVELS
   };
